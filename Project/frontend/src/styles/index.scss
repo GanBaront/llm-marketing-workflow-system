@@ -1,0 +1,19 @@
+@use './variables' as *;
+
+:root {
+  font-family: $font-family;
+  color: $text-primary;
+  background: $page-bg;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --el-color-primary: #{$brand};
+  --el-color-primary-light-3: #{$brand};
+  --el-color-primary-dark-2: #{$brand-hover};
+  --el-border-radius-base: 6px;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; font-size: 14px; }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; }

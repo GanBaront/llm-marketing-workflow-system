@@ -1,0 +1,12 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: business-api
+  web:
+    resources:
+      add-mappings: false
+
+  jackson:
+    default-property-inclusion: non_null

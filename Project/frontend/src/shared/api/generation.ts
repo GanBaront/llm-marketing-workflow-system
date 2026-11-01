@@ -1,0 +1,69 @@
+import { http } from './http'
+
+export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE'
+export type CopyTone = 'FRESH_NATURAL' | 'PLAYFUL' | 'PROFESSIONAL' | 'WARM'
+export type ImageRatio = 'SQUARE_1_1' | 'PORTRAIT_3_4' | 'LANDSCAPE_16_9'
+export type TaskStatus = 'QUEUED' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
+
+export interface ProductSummary {
+  id: string
+  name: string
+  brandName: string
+  imageUrl: string | null
+  demo?: 'DEMO'
+}
+
+export interface ProductPage {
+  items: ProductSummary[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface CreateGenerationTask {
+  productId: string
+  mode: GenerationMode
+  copyTone: CopyTone
+  imageRatio: ImageRatio
+  requirements?: string
+}
+
+export interface TaskCreated {
+  taskId: string
+  status: TaskStatus
+  createdAt: string
+}
+
+export interface GenerationCandidate {
+  id: string
+  copyTitle: string
+  copyBody: string
+  hashtags: string[]
+  imageUrl: string | null
+}
+
+export interface GenerationTask {
+  taskId: string
+  status: TaskStatus
+  progress: number
+  stage: string | null
+  result: { candidates: GenerationCandidate[]; qualityChecks: { name: string; passed: boolean; message: string }[] } | null
+  error: { errorCode: string; message: string } | null
+  createdAt: string
+  updatedAt: string
+}
+
+export const generationApi = {
+  async listProducts(page = 1, pageSize = 20) {
+    const response = await http.get<ProductPage>('/v1/products', { params: { status: 'active', page, pageSize } })
+    return response.data
+  },
+  async createTask(payload: CreateGenerationTask) {
+    const response = await http.post<TaskCreated>('/v1/generation-tasks', payload)
+    return response.data
+  },
+  async getTask(taskId: string) {
+    const response = await http.get<GenerationTask>(`/v1/generation-tasks/${encodeURIComponent(taskId)}`)
+    return response.data
+  },
+}
