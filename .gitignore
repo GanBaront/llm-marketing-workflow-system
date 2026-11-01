@@ -22,3 +22,6 @@ Thumbs.db
 
 # Logs and local runtime data
 *.log
+
+# Thesis materials
+/Document/
