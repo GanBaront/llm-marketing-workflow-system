@@ -6,28 +6,23 @@ import {
   Sparkles, WandSparkles,
 } from 'lucide-vue-next'
 import { useGenerationWorkbench } from './useGenerationWorkbench'
-import type { CopyTone, GenerationMode, ImageRatio } from '../../shared/api/generation'
+import type { CopyTone, GenerationMode } from '../../shared/api/generation'
 const {
-  mode, copyTone, imageRatio, requirements, products, selectedProductId,
+  mode, copyTone, requirements, products, selectedProductId,
   productLoading, productError, task, taskId, submitting, polling, taskError,
   activeCandidateIndex, activeCandidate, isBusy, taskIsDemo,
   loadProducts, startGeneration, retryTaskQuery, copyActiveCopy,
 } = useGenerationWorkbench()
-const modeOptions: { label: string; value: GenerationMode }[] = [
-  { label: '图文协同', value: 'TEXT_AND_IMAGE' },
-  { label: '仅生成文案', value: 'TEXT_ONLY' },
-  { label: '仅生成图片', value: 'IMAGE_ONLY' },
+const modeOptions: { label: string; value: GenerationMode; available: boolean }[] = [
+  { label: '图文协同（未接入）', value: 'TEXT_AND_IMAGE', available: false },
+  { label: '仅生成文案', value: 'TEXT_ONLY', available: true },
+  { label: '仅生成图片（未接入）', value: 'IMAGE_ONLY', available: false },
 ]
 const toneOptions: { label: string; value: CopyTone }[] = [
   { label: '清新自然', value: 'FRESH_NATURAL' },
   { label: '活泼有趣', value: 'PLAYFUL' },
   { label: '专业可信', value: 'PROFESSIONAL' },
   { label: '温暖治愈', value: 'WARM' },
-]
-const ratioOptions: { label: string; value: ImageRatio; shape: string }[] = [
-  { label: '1:1 方形', value: 'SQUARE_1_1', shape: 'square' },
-  { label: '3:4 竖版', value: 'PORTRAIT_3_4', shape: 'portrait' },
-  { label: '16:9 横版', value: 'LANDSCAPE_16_9', shape: 'wide' },
 ]
 const isTaskActive = computed(() => task.value?.status === 'QUEUED' || task.value?.status === 'PROCESSING')
 const resultTitle = computed(() => {
@@ -92,7 +87,7 @@ onMounted(loadProducts)
               :key="item.value"
               type="button"
               :class="{ selected: mode === item.value }"
-              :disabled="isBusy"
+              :disabled="isBusy || !item.available"
               @click="mode = item.value"
             >{{ item.label }}</button>
           </div>
@@ -132,21 +127,6 @@ onMounted(loadProducts)
           </el-select>
         </div>
         <div class="field">
-          <div class="label-row"><label>图片比例</label><span class="optional">按需选择</span></div>
-          <div class="ratio-options">
-            <button
-              v-for="item in ratioOptions"
-              :key="item.value"
-              type="button"
-              :class="{ selected: imageRatio === item.value }"
-              :disabled="isBusy"
-              @click="imageRatio = item.value"
-            >
-              <span class="ratio-shape" :class="item.shape" />{{ item.label }}
-            </button>
-          </div>
-        </div>
-        <div class="field">
           <div class="label-row"><label for="requirements">补充创作要求</label><span class="optional">选填</span></div>
           <el-input
             id="requirements"
@@ -162,7 +142,7 @@ onMounted(loadProducts)
         </div>
         <div class="config-note">
           <Sparkles :size="14" />
-          <span>当前为演示后端，返回内容用于验证接口流程</span>
+          <span>仅使用已确认商品事实生成文案；结果发布前请人工核验</span>
         </div>
         <button
           class="generate-button"
@@ -183,7 +163,7 @@ onMounted(loadProducts)
             <div class="result-icon"><Layers2 :size="17" /></div>
             <div><h2 id="result-title">创作结果</h2><p>{{ resultDescription }}</p></div>
           </div>
-          <span v-if="taskIsDemo" class="demo-badge"><i />演示数据</span>
+          <span v-if="taskIsDemo" class="demo-badge"><i />演示商品资料</span>
         </div>
         <div v-if="taskError" class="task-error" role="alert">
           <span>{{ taskError }}</span>
@@ -224,7 +204,7 @@ onMounted(loadProducts)
           </div>
           <div v-else-if="mode !== 'TEXT_ONLY'" class="image-unavailable">
             <div><Image :size="22" /><strong>没有图片结果</strong></div>
-            <p>当前演示后端未返回图片内容，因此不展示模拟图片。</p>
+            <p>图片生成暂未接入，因此不展示模拟图片。</p>
           </div>
           <div v-if="activeCandidate" class="copy-preview">
             <div class="copy-label">
@@ -239,7 +219,7 @@ onMounted(loadProducts)
           </div>
           <div v-else class="inline-empty result-empty">任务已完成，但没有返回候选内容。</div>
           <div v-if="task.result?.qualityChecks.length" class="quality-checks">
-            <strong>演示检查结果</strong>
+            <strong>基础质量检查（辅助提示）</strong>
             <div v-for="check in task.result.qualityChecks" :key="check.name" class="quality-item">
               <span :class="{ passed: check.passed }">{{ check.passed ? '通过' : '未通过' }}</span>
               <span>{{ check.name }}：{{ check.message }}</span>
@@ -266,7 +246,7 @@ onMounted(loadProducts)
           <div class="empty-steps"><span><i>1</i>选择创作模式</span><b /><span><i>2</i>完善创作要求</span><b /><span><i>3</i>提交生成任务</span></div>
         </div>
         <div class="result-footer">
-          <div><span class="footer-dot" />演示结果需人工确认</div>
+          <div><span class="footer-dot" />生成结果发布前需人工核验</div>
           <span v-if="task?.taskId">任务编号：{{ task.taskId }}</span>
         </div>
       </section>

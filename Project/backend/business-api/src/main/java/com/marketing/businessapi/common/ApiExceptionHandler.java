@@ -18,10 +18,14 @@ public class ApiExceptionHandler {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
         String code = switch (status) {
             case NOT_FOUND -> "RESOURCE_NOT_FOUND";
-            case BAD_REQUEST -> "INVALID_REQUEST";
+            case BAD_REQUEST -> exception.getReason() != null
+                    && exception.getReason().startsWith("FEATURE_NOT_AVAILABLE:")
+                    ? "FEATURE_NOT_AVAILABLE" : "INVALID_REQUEST";
+            case SERVICE_UNAVAILABLE -> "SERVICE_UNAVAILABLE";
             default -> "REQUEST_FAILED";
         };
-        return ResponseEntity.status(status).body(new ApiError(code, exception.getReason(), traceId(request)));
+        String message = exception.getReason() == null ? "请求失败" : exception.getReason().replaceFirst("^FEATURE_NOT_AVAILABLE:", "");
+        return ResponseEntity.status(status).body(new ApiError(code, message, traceId(request)));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

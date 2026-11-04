@@ -3,6 +3,10 @@ package com.marketing.businessapi.generation.repository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.generation.GenerationModels.Candidate;
+import com.marketing.businessapi.generation.GenerationModels.AiCopyResponse;
+import com.marketing.businessapi.generation.GenerationModels.AiCopyCandidate;
+import com.marketing.businessapi.generation.GenerationModels.AiNodeExecution;
+import com.marketing.businessapi.generation.GenerationModels.AiQualityCheck;
 import com.marketing.businessapi.generation.GenerationModels.GenerationResult;
 import com.marketing.businessapi.generation.GenerationModels.QualityCheck;
 import com.marketing.businessapi.generation.GenerationModels.TaskError;
@@ -82,6 +86,83 @@ public class GenerationTaskRepository {
         }
     }
 
+    public void markProcessing(String taskId, int progress, String stage) {
+        jdbc.update("""
+                UPDATE generation_tasks
+                SET status = 'PROCESSING', progress = ?, stage = ?, error_code = NULL, error_message = NULL
+                WHERE task_id = ? AND status IN ('QUEUED', 'PROCESSING')
+                """, progress, stage, taskId);
+    }
+
+    public void failTask(String taskId, String errorCode, String message) {
+        jdbc.update("""
+                UPDATE generation_tasks
+                SET status = 'FAILED', progress = 100, stage = 'FAILED', error_code = ?, error_message = ?
+                WHERE task_id = ? AND status IN ('QUEUED', 'PROCESSING')
+                """, errorCode, message, taskId);
+    }
+
+    @Transactional
+    public void completeTask(String taskId, AiCopyResponse response) {
+        boolean succeeded = "SUCCEEDED".equals(response.status()) && response.candidate() != null;
+        jdbc.update("""
+                UPDATE generation_tasks
+                SET status = ?, progress = 100, stage = ?, error_code = ?, error_message = ?
+                WHERE task_id = ?
+                """,
+                succeeded ? "SUCCEEDED" : "FAILED",
+                succeeded ? "COMPLETED" : "FAILED",
+                succeeded ? null : response.errorCode(),
+                succeeded ? null : response.errorMessage(),
+                taskId);
+        if (response.executions() != null) {
+            for (AiNodeExecution execution : response.executions()) {
+                jdbc.update("""
+                        INSERT INTO generation_node_executions
+                            (task_id, node_key, status, started_at, finished_at, duration_ms, error_code)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        taskId,
+                        execution.nodeKey(),
+                        execution.status(),
+                        toDatabaseTime(execution.startedAt()),
+                        toDatabaseTime(execution.finishedAt()),
+                        execution.durationMs(),
+                        execution.errorCode());
+            }
+        }
+        if (response.qualityChecks() != null) {
+            for (AiQualityCheck check : response.qualityChecks()) {
+                jdbc.update("""
+                        INSERT INTO generation_quality_checks (task_id, name, passed, message)
+                        VALUES (?, ?, ?, ?)
+                        """, taskId, check.name(), check.passed(), check.message());
+            }
+        }
+        if (!succeeded) return;
+        AiCopyCandidate candidate = response.candidate();
+        jdbc.update("""
+                INSERT INTO generation_candidates
+                    (candidate_id, task_id, sort_order, copy_title, copy_body, hashtags, image_url, metadata)
+                VALUES (?, ?, 1, ?, ?, ?, NULL, ?)
+                """,
+                "candidate_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                taskId,
+                candidate.copyTitle(),
+                candidate.copyBody(),
+                writeHashtags(candidate.hashtags() == null ? List.of() : candidate.hashtags()),
+                writeMetadata(candidate.factIds(), response.workflowVersion()));
+    }
+
+    public int failTasksLeftProcessingAfterRestart() {
+        return jdbc.update("""
+                UPDATE generation_tasks
+                SET status = 'FAILED', progress = 100, stage = 'FAILED',
+                    error_code = 'SERVICE_RESTARTED', error_message = '服务重启导致任务中断，请重新提交。'
+                WHERE status = 'PROCESSING'
+                """);
+    }
+
     public TaskResponse findById(String taskId) {
         List<TaskHeader> headers = jdbc.query("""
                 SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at
@@ -142,6 +223,16 @@ public class GenerationTaskRepository {
             return objectMapper.writeValueAsString(hashtags);
         } catch (Exception exception) {
             throw new IllegalStateException("无法保存生成标签", exception);
+        }
+    }
+
+    private String writeMetadata(List<String> factIds, String workflowVersion) {
+        try {
+            return objectMapper.writeValueAsString(java.util.Map.of(
+                    "factIds", factIds == null ? List.of() : factIds,
+                    "workflowVersion", workflowVersion == null ? "copy-v1" : workflowVersion));
+        } catch (Exception exception) {
+            throw new IllegalStateException("无法保存生成元数据", exception);
         }
     }
 

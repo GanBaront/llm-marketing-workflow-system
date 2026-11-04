@@ -15,3 +15,8 @@ spring:
 
   jackson:
     default-property-inclusion: non_null
+
+ai-orchestrator:
+  base-url: ${AI_ORCHESTRATOR_URL:http://localhost:8000}
+  internal-token: ${AI_INTERNAL_TOKEN:}
+  http-timeout-seconds: ${AI_HTTP_TIMEOUT_SECONDS:60}

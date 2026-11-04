@@ -2,6 +2,8 @@ package com.marketing.businessapi.generation.repository;
 
 import com.marketing.businessapi.generation.GenerationModels.ProductPage;
 import com.marketing.businessapi.generation.GenerationModels.ProductSummary;
+import com.marketing.businessapi.generation.GenerationModels.ConfirmedFact;
+import com.marketing.businessapi.generation.GenerationModels.GenerationProductContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -44,5 +46,34 @@ public class ProductRepository {
                 Integer.class,
                 productId);
         return count != null && count > 0;
+    }
+
+    public GenerationProductContext findGenerationContext(String productId) {
+        List<GenerationProductContext> products = jdbc.query("""
+                SELECT p.product_id, p.name, p.category, COALESCE(b.name, '') AS brand_name,
+                       b.positioning AS brand_positioning, b.tone AS brand_tone
+                FROM products p
+                LEFT JOIN brands b ON b.brand_id = p.brand_id
+                WHERE p.product_id = ? AND p.status = 'ACTIVE'
+                """,
+                (rs, rowNum) -> new GenerationProductContext(
+                        rs.getString("product_id"), rs.getString("name"), rs.getString("category"),
+                        rs.getString("brand_name"), rs.getString("brand_positioning"),
+                        rs.getString("brand_tone"), List.of()),
+                productId);
+        if (products.isEmpty()) return null;
+        GenerationProductContext product = products.get(0);
+        List<ConfirmedFact> facts = jdbc.query("""
+                SELECT CAST(fact_id AS CHAR) AS fact_id, fact_name, fact_value
+                FROM product_facts
+                WHERE product_id = ? AND source_type = 'USER_CONFIRMED' AND is_confirmed = 1
+                ORDER BY fact_id
+                LIMIT 100
+                """,
+                (rs, rowNum) -> new ConfirmedFact(
+                        rs.getString("fact_id"), rs.getString("fact_name"), rs.getString("fact_value")),
+                productId);
+        return new GenerationProductContext(product.id(), product.name(), product.category(),
+                product.brandName(), product.brandPositioning(), product.brandTone(), facts);
     }
 }

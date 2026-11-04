@@ -86,10 +86,28 @@ CREATE TABLE IF NOT EXISTS `generation_candidates` (
   `copy_body` TEXT NULL,
   `hashtags` JSON NOT NULL,
   `image_url` VARCHAR(1000) NULL,
+  `metadata` JSON NULL COMMENT '事实引用与工作流版本等非展示元数据',
   `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`candidate_id`),
   KEY `idx_candidates_task_order` (`task_id`, `sort_order`),
   CONSTRAINT `fk_candidates_task`
+    FOREIGN KEY (`task_id`) REFERENCES `generation_tasks` (`task_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `generation_node_executions` (
+  `execution_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `task_id` VARCHAR(64) NOT NULL,
+  `node_key` VARCHAR(80) NOT NULL,
+  `status` VARCHAR(20) NOT NULL,
+  `started_at` DATETIME(3) NOT NULL,
+  `finished_at` DATETIME(3) NOT NULL,
+  `duration_ms` INT UNSIGNED NOT NULL DEFAULT 0,
+  `error_code` VARCHAR(64) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`execution_id`),
+  KEY `idx_node_executions_task_order` (`task_id`, `execution_id`),
+  CONSTRAINT `fk_node_executions_task`
     FOREIGN KEY (`task_id`) REFERENCES `generation_tasks` (`task_id`)
     ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

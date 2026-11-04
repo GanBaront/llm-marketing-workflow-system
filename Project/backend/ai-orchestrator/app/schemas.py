@@ -1,0 +1,67 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ConfirmedFact(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    value: str = Field(min_length=1, max_length=2000)
+
+
+class ProductContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    category: str | None = Field(default=None, max_length=120)
+    brand_name: str = Field(default="", max_length=120)
+    brand_positioning: str | None = Field(default=None, max_length=500)
+    brand_tone: str | None = Field(default=None, max_length=120)
+    confirmed_facts: list[ConfirmedFact] = Field(default_factory=list, max_length=100)
+
+
+class CopyGenerationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_id: str = Field(min_length=1, max_length=64)
+    product: ProductContext
+    copy_tone: Literal["FRESH_NATURAL", "PLAYFUL", "PROFESSIONAL", "WARM"]
+    requirements: str | None = Field(default=None, max_length=200)
+
+
+class CopyCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    copy_title: str = Field(min_length=1, max_length=500)
+    copy_body: str = Field(min_length=1, max_length=5000)
+    hashtags: list[str] = Field(default_factory=list, max_length=20)
+    fact_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
+class QualityCheck(BaseModel):
+    name: str
+    passed: bool
+    message: str
+
+
+class NodeExecution(BaseModel):
+    node_key: str
+    status: Literal["SUCCEEDED", "FAILED"]
+    started_at: datetime
+    finished_at: datetime
+    duration_ms: int = Field(ge=0)
+    error_code: str | None = None
+
+
+class CopyGenerationResponse(BaseModel):
+    status: Literal["SUCCEEDED", "FAILED"]
+    candidate: CopyCandidate | None = None
+    quality_checks: list[QualityCheck] = Field(default_factory=list)
+    executions: list[NodeExecution] = Field(default_factory=list)
+    error_code: str | None = None
+    error_message: str | None = None
+    workflow_version: str = "copy-v1"

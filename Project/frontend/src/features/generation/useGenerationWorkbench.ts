@@ -14,7 +14,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function useGenerationWorkbench() {
-  const mode = ref<GenerationMode>('TEXT_AND_IMAGE')
+  const mode = ref<GenerationMode>('TEXT_ONLY')
   const copyTone = ref<CopyTone>('FRESH_NATURAL')
   const imageRatio = ref<ImageRatio>('PORTRAIT_3_4')
   const requirements = ref('突出冷萃工艺与清爽口感，适合夏日社交媒体传播')
