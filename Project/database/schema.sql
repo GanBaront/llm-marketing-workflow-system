@@ -1,0 +1,109 @@
+USE `marketing_content_platform`;
+
+CREATE TABLE IF NOT EXISTS `brands` (
+  `brand_id` VARCHAR(64) NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `description` TEXT NULL,
+  `positioning` VARCHAR(500) NULL,
+  `tone` VARCHAR(120) NULL,
+  `visual_guidelines` TEXT NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`brand_id`),
+  KEY `idx_brands_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `products` (
+  `product_id` VARCHAR(64) NOT NULL,
+  `brand_id` VARCHAR(64) NULL,
+  `name` VARCHAR(200) NOT NULL,
+  `category` VARCHAR(120) NULL,
+  `image_url` VARCHAR(1000) NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  `is_demo` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`product_id`),
+  KEY `idx_products_brand_id` (`brand_id`),
+  KEY `idx_products_status` (`status`),
+  CONSTRAINT `fk_products_brand`
+    FOREIGN KEY (`brand_id`) REFERENCES `brands` (`brand_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `product_facts` (
+  `fact_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `product_id` VARCHAR(64) NOT NULL,
+  `fact_name` VARCHAR(120) NOT NULL,
+  `fact_value` TEXT NOT NULL,
+  `source_type` VARCHAR(32) NOT NULL
+    COMMENT 'USER_CONFIRMED、IMAGE_OBSERVED 或 AI_INFERRED',
+  `is_confirmed` TINYINT(1) NOT NULL DEFAULT 0,
+  `source_note` VARCHAR(500) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`fact_id`),
+  KEY `idx_product_facts_product` (`product_id`),
+  KEY `idx_product_facts_confirmation` (`product_id`, `is_confirmed`),
+  CONSTRAINT `fk_product_facts_product`
+    FOREIGN KEY (`product_id`) REFERENCES `products` (`product_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `generation_tasks` (
+  `task_id` VARCHAR(64) NOT NULL,
+  `product_id` VARCHAR(64) NOT NULL,
+  `mode` VARCHAR(24) NOT NULL
+    COMMENT 'TEXT_ONLY、IMAGE_ONLY 或 TEXT_AND_IMAGE',
+  `copy_tone` VARCHAR(32) NOT NULL,
+  `image_ratio` VARCHAR(32) NOT NULL,
+  `requirements` VARCHAR(200) NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
+  `progress` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `stage` VARCHAR(120) NULL,
+  `error_code` VARCHAR(64) NULL,
+  `error_message` VARCHAR(1000) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`task_id`),
+  KEY `idx_generation_tasks_product` (`product_id`),
+  KEY `idx_generation_tasks_status_created` (`status`, `created_at`),
+  CONSTRAINT `fk_generation_tasks_product`
+    FOREIGN KEY (`product_id`) REFERENCES `products` (`product_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `generation_candidates` (
+  `candidate_id` VARCHAR(64) NOT NULL,
+  `task_id` VARCHAR(64) NOT NULL,
+  `sort_order` INT UNSIGNED NOT NULL DEFAULT 1,
+  `copy_title` VARCHAR(500) NULL,
+  `copy_body` TEXT NULL,
+  `hashtags` JSON NOT NULL,
+  `image_url` VARCHAR(1000) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`candidate_id`),
+  KEY `idx_candidates_task_order` (`task_id`, `sort_order`),
+  CONSTRAINT `fk_candidates_task`
+    FOREIGN KEY (`task_id`) REFERENCES `generation_tasks` (`task_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `generation_quality_checks` (
+  `check_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `task_id` VARCHAR(64) NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `passed` TINYINT(1) NOT NULL,
+  `message` VARCHAR(1000) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`check_id`),
+  KEY `idx_quality_checks_task` (`task_id`),
+  CONSTRAINT `fk_quality_checks_task`
+    FOREIGN KEY (`task_id`) REFERENCES `generation_tasks` (`task_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -3,6 +3,8 @@
 ## 代码入口
 
 - 页面：[`GenerationWorkbench.vue`](../../frontend/src/features/generation/GenerationWorkbench.vue)
+- 页面状态与轮询：[`useGenerationWorkbench.ts`](../../frontend/src/features/generation/useGenerationWorkbench.ts)
+- 页面样式：[`GenerationWorkbench.scss`](../../frontend/src/features/generation/GenerationWorkbench.scss)
 - 后台布局：[`AppLayout.vue`](../../frontend/src/shared/layouts/AppLayout.vue)
 - 路由：[`router/index.ts`](../../frontend/src/app/router/index.ts)
 - 主题变量：[`_variables.scss`](../../frontend/src/styles/_variables.scss)
@@ -21,6 +23,7 @@ npm run dev
 ## 当前范围
 
 - 已实现 PC 优先的后台布局、窄屏适配和 AI 内容生成工作台交互原型。
-- 当前商品选项和生成结果为演示内容，生成按钮模拟异步完成；尚未连接 Spring Boot API。
-- `演示模式` 标识用于区分模拟结果与真实业务数据。
-- 接口联调时以 [生成任务 API 草案](../api/generation-workbench.md) 为起点，并按 Spring Boot 实际响应统一调整。
+- 商品列表、生成任务创建及任务状态查询已连接 Spring Boot API。
+- 当前后端仍返回内存中的演示商品和演示生成结果；任务重启后会清空，且没有真实 AI 图片生成。
+- 页面按 API 任务状态展示进度、结果和失败重试；未返回图片时显示说明占位，不展示模拟生成图。
+- 接口字段和演示边界见 [生成任务 API 草案](../api/generation-workbench.md)。

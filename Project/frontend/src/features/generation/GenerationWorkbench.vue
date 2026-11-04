@@ -1,51 +1,281 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, ArrowRight, Check, ChevronDown, CircleHelp, Clock3, Download, Image, Layers2, RefreshCw, Sparkles, WandSparkles } from 'lucide-vue-next'
-
-const mode = ref('图文协同')
-const modes = ['图文协同', '仅生成文案', '仅生成图片']
-const product = ref('晨光森林 · 冷萃乌龙茶')
-const tone = ref('清新自然')
-const ratio = ref('3:4 竖版')
-const extra = ref('突出冷萃工艺与清爽口感，适合夏日社交媒体传播')
-const generating = ref(false)
-const generated = ref(false)
-const activeCandidate = ref(0)
-const candidates = ['01', '02', '03']
-const startGeneration = () => {
-  if (generating.value) return
-  generating.value = true
-  ElMessage.info('演示原型：已模拟提交生成任务，接入后端后将显示真实进度')
-  window.setTimeout(() => { generating.value = false; generated.value = true; ElMessage.success('演示任务已完成') }, 1400)
+import {
+  ArrowRight, Check, Clock3, Copy, Download, Image, Layers2, RefreshCw,
+  Sparkles, WandSparkles,
+} from 'lucide-vue-next'
+import { useGenerationWorkbench } from './useGenerationWorkbench'
+import type { CopyTone, GenerationMode, ImageRatio } from '../../shared/api/generation'
+const {
+  mode, copyTone, imageRatio, requirements, products, selectedProductId,
+  productLoading, productError, task, taskId, submitting, polling, taskError,
+  activeCandidateIndex, activeCandidate, isBusy, taskIsDemo,
+  loadProducts, startGeneration, retryTaskQuery, copyActiveCopy,
+} = useGenerationWorkbench()
+const modeOptions: { label: string; value: GenerationMode }[] = [
+  { label: '图文协同', value: 'TEXT_AND_IMAGE' },
+  { label: '仅生成文案', value: 'TEXT_ONLY' },
+  { label: '仅生成图片', value: 'IMAGE_ONLY' },
+]
+const toneOptions: { label: string; value: CopyTone }[] = [
+  { label: '清新自然', value: 'FRESH_NATURAL' },
+  { label: '活泼有趣', value: 'PLAYFUL' },
+  { label: '专业可信', value: 'PROFESSIONAL' },
+  { label: '温暖治愈', value: 'WARM' },
+]
+const ratioOptions: { label: string; value: ImageRatio; shape: string }[] = [
+  { label: '1:1 方形', value: 'SQUARE_1_1', shape: 'square' },
+  { label: '3:4 竖版', value: 'PORTRAIT_3_4', shape: 'portrait' },
+  { label: '16:9 横版', value: 'LANDSCAPE_16_9', shape: 'wide' },
+]
+const isTaskActive = computed(() => task.value?.status === 'QUEUED' || task.value?.status === 'PROCESSING')
+const resultTitle = computed(() => {
+  if (submitting.value) return '正在提交生成任务'
+  if (isTaskActive.value) return '任务处理中'
+  if (task.value?.status === 'SUCCEEDED') return '任务已完成'
+  if (task.value?.status === 'FAILED') return '生成失败'
+  if (task.value?.status === 'CANCELLED') return '任务已取消'
+  if (taskError.value) return '暂时无法完成'
+  return '等待开始创作'
+})
+const resultDescription = computed(() => {
+  if (task.value?.status === 'PROCESSING') return task.value.stage || '正在准备生成内容'
+  if (task.value?.status === 'QUEUED') return '任务已排队，正在等待处理'
+  if (task.value?.status === 'SUCCEEDED') return '结果来自当前后端响应，请核实商品信息后再使用'
+  if (task.value?.status === 'FAILED') return task.value.error?.message || '任务处理失败，请调整要求后重试'
+  if (task.value?.status === 'CANCELLED') return '本次生成任务已取消'
+  if (taskError.value) return taskError.value
+  return '完成左侧设置后，任务状态和生成结果会显示在这里'
+})
+function statusLabel(status: string) {
+  const labels: Record<string, string> = {
+    QUEUED: '排队中',
+    PROCESSING: '处理中',
+    SUCCEEDED: '已完成',
+    FAILED: '失败',
+    CANCELLED: '已取消',
+  }
+  return labels[status] ?? status
 }
-const showAction = (action: string) => ElMessage.info(`${action}功能将在接口联调阶段接入`)
+async function handleGenerate() {
+  await startGeneration()
+  if (task.value?.status === 'SUCCEEDED') ElMessage.success('任务结果已加载')
+}
+async function handleCopy() {
+  const copied = await copyActiveCopy()
+  ElMessage[copied ? 'success' : 'error'](copied ? '文案已复制' : '复制失败，请检查浏览器剪贴板权限')
+}
+onMounted(loadProducts)
 </script>
-
 <template>
   <div class="page-wrap">
-    <div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-dot" />AI 创作空间</div><h1>AI 内容生成</h1><p>将灵感转化为高质量营销内容，让每一次创作都更高效。</p></div><button class="history-button" @click="showAction('生成历史')"><Clock3 :size="15" />生成历史</button></div>
+    <header class="page-heading">
+      <div>
+        <div class="eyebrow"><span class="eyebrow-dot" />AI 创作空间</div>
+        <h1>AI 内容生成</h1>
+        <p>配置生成任务，查看后端返回的状态与内容。</p>
+      </div>
+      <div class="page-context"><Clock3 :size="15" />任务结果即时查询</div>
+    </header>
     <div class="workbench">
-      <section class="config-panel panel"><div class="panel-heading"><div class="heading-icon"><WandSparkles :size="17" /></div><div><h2>创作设置</h2><p>告诉 AI 你想创作什么</p></div><button class="help-button" title="填写创作参数"><CircleHelp :size="16" /></button></div>
-        <div class="field"><label>生成模式</label><div class="mode-tabs"><button v-for="item in modes" :key="item" :class="{ selected: mode === item }" @click="mode = item">{{ item }}</button></div></div>
-        <div class="field"><div class="label-row"><label>关联商品 <b>*</b></label><button class="text-action" @click="showAction('商品管理')">管理商品 <ArrowRight :size="12" /></button></div><el-select v-model="product" class="full-width" size="large"><el-option label="晨光森林 · 冷萃乌龙茶" value="晨光森林 · 冷萃乌龙茶"/><el-option label="山野集 · 蜂蜜柚子茶" value="山野集 · 蜂蜜柚子茶"/></el-select><small class="field-hint"><Check :size="12" /> 商品信息将用于保障内容真实准确</small></div>
-        <div class="field"><label>文案风格</label><el-select v-model="tone" class="full-width"><el-option label="清新自然" value="清新自然"/><el-option label="活泼有趣" value="活泼有趣"/><el-option label="专业可信" value="专业可信"/><el-option label="温暖治愈" value="温暖治愈"/></el-select></div>
-        <div class="field"><div class="label-row"><label>图片比例</label><button class="text-action" @click="showAction('比例说明')">比例说明 <ChevronDown :size="12" /></button></div><div class="ratio-options"><button v-for="item in ['1:1 方形','3:4 竖版','16:9 横版']" :key="item" :class="{ selected: ratio === item }" @click="ratio = item"><span class="ratio-shape" :class="item.startsWith('1:1') ? 'square' : item.startsWith('16') ? 'wide' : 'portrait'" />{{ item }}</button></div></div>
-        <div class="field"><div class="label-row"><label>补充创作要求</label><span class="optional">选填</span></div><el-input v-model="extra" type="textarea" :rows="3" maxlength="200" show-word-limit resize="none" placeholder="描述你希望呈现的内容、场景或重点…" /></div>
-        <div class="config-note"><Sparkles :size="14" /><span>AI 将结合商品信息与品牌调性生成内容</span></div>
-        <button class="generate-button" :disabled="generating" @click="startGeneration"><Sparkles :size="16" />{{ generating ? '正在创作…' : '开始创作' }}<ArrowRight :size="15" /></button><div class="privacy-note">生成内容仅供参考，请在发布前确认商品信息</div>
+      <section class="config-panel panel" aria-labelledby="config-title">
+        <div class="panel-heading">
+          <div class="heading-icon"><WandSparkles :size="17" /></div>
+          <div><h2 id="config-title">创作设置</h2><p>选择商品并描述创作方向</p></div>
+        </div>
+        <div class="field">
+          <label>生成模式</label>
+          <div class="mode-tabs">
+            <button
+              v-for="item in modeOptions"
+              :key="item.value"
+              type="button"
+              :class="{ selected: mode === item.value }"
+              :disabled="isBusy"
+              @click="mode = item.value"
+            >{{ item.label }}</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label-row"><label for="product-select">关联商品 <b>*</b></label></div>
+          <div v-if="productError" class="inline-error" role="alert">
+            <span>{{ productError }}</span>
+            <button type="button" @click="loadProducts">重试</button>
+          </div>
+          <div v-else-if="!productLoading && products.length === 0" class="inline-empty">
+            当前没有可用于生成的商品，请先添加商品。
+          </div>
+          <el-select
+            v-else
+            id="product-select"
+            v-model="selectedProductId"
+            class="full-width"
+            size="large"
+            :loading="productLoading"
+            :disabled="isBusy || productLoading"
+            placeholder="请选择商品"
+          >
+            <el-option v-for="item in products" :key="item.id" :value="item.id">
+              <span>{{ item.name }}</span>
+              <span class="product-meta">{{ item.brandName }}<i v-if="item.demo === 'DEMO'">演示</i></span>
+            </el-option>
+          </el-select>
+          <small v-if="selectedProductId && !productError" class="field-hint">
+            <Check :size="12" />商品资料将用于生成任务
+          </small>
+        </div>
+        <div class="field">
+          <label for="tone-select">文案风格</label>
+          <el-select id="tone-select" v-model="copyTone" class="full-width" :disabled="isBusy">
+            <el-option v-for="item in toneOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="field">
+          <div class="label-row"><label>图片比例</label><span class="optional">按需选择</span></div>
+          <div class="ratio-options">
+            <button
+              v-for="item in ratioOptions"
+              :key="item.value"
+              type="button"
+              :class="{ selected: imageRatio === item.value }"
+              :disabled="isBusy"
+              @click="imageRatio = item.value"
+            >
+              <span class="ratio-shape" :class="item.shape" />{{ item.label }}
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label-row"><label for="requirements">补充创作要求</label><span class="optional">选填</span></div>
+          <el-input
+            id="requirements"
+            v-model="requirements"
+            type="textarea"
+            :rows="3"
+            maxlength="200"
+            show-word-limit
+            resize="none"
+            :disabled="isBusy"
+            placeholder="描述希望呈现的场景或重点"
+          />
+        </div>
+        <div class="config-note">
+          <Sparkles :size="14" />
+          <span>当前为演示后端，返回内容用于验证接口流程</span>
+        </div>
+        <button
+          class="generate-button"
+          type="button"
+          :disabled="isBusy || productLoading || products.length === 0 || !selectedProductId"
+          @click="handleGenerate"
+        >
+          <el-icon v-if="isBusy" class="is-loading"><RefreshCw :size="16" /></el-icon>
+          <Sparkles v-else :size="16" />
+          {{ submitting ? '正在提交…' : polling ? '正在查询任务…' : task?.status === 'FAILED' ? '重新提交任务' : '开始创作' }}
+          <ArrowRight :size="15" />
+        </button>
+        <p class="privacy-note">生成内容仅供参考，请在发布前确认商品信息</p>
       </section>
-      <section class="result-panel panel"><div class="result-top"><div class="panel-heading"><div class="result-icon"><Layers2 :size="17" /></div><div><h2>创作结果</h2><p>{{ generated ? '演示结果 · 已完成' : '完成设置后，创作结果将在这里呈现' }}</p></div></div><span class="demo-badge"><i />演示模式</span></div>
-        <div v-if="generated" class="generated-content"><div class="candidate-head"><strong>候選方案</strong><div class="candidate-switch"><button v-for="(item,index) in candidates" :key="item" :class="{ active: activeCandidate === index }" @click="activeCandidate = index">{{ item }}</button></div></div><div class="preview-image"><div class="preview-art"><div class="sun-glow"/><div class="tea-can"><span>晨光森林</span><i>OOLONG<br/>COLD BREW</i><b>冷萃乌龙</b></div><div class="leaf leaf-one"/><div class="leaf leaf-two"/><div class="art-caption"><small>把夏天，泡得清爽一点</small><strong>一口冷萃<br/>满是山野清香</strong><span>慢萃 8 小时 · 鲜爽刚刚好</span></div></div><span class="image-label"><Image :size="12" />AI 商品主视觉</span></div><div class="copy-preview"><div class="copy-label"><span>营销文案</span><button class="copy-button" @click="showAction('复制文案')">复制文案</button></div><h3>把夏天，泡得清爽一点 🍃</h3><p>精选高山乌龙茶叶，经过 8 小时低温慢萃，茶香清透，入口回甘。没有厚重的涩感，只有恰到好处的清爽。冰镇之后，更是夏日刚刚好的味道。</p><div class="hashtags">#晨光森林冷萃乌龙 <span>#夏日清爽计划</span> <span>#认真喝好茶</span></div></div><div class="result-actions"><button class="secondary-action" @click="showAction('重新生成')"><RefreshCw :size="14" />重新生成</button><div><button class="secondary-action" @click="showAction('下载图片')"><Download :size="14" />下载</button><button class="primary-action" @click="showAction('提交审核')">提交审核<ArrowRight :size="14" /></button></div></div></div>
-        <div v-else class="empty-result"><div class="empty-art"><div class="empty-glow"/><div class="empty-card card-back"><span/><i/><b/></div><div class="empty-card card-front"><div class="empty-spark"><Sparkles :size="21" /></div><span/><i/><i/><b/></div><div class="floating-star star-a">✳</div><div class="floating-star star-b">✦</div></div><h3>好创意，值得期待</h3><p>设置左侧创作参数，AI 将为你生成<br/>专属营销文案与视觉内容</p><div class="empty-steps"><span><i>1</i>选择创作模式</span><b/><span><i>2</i>完善创作要求</span><b/><span><i>3</i>生成精彩内容</span></div></div>
-        <div class="result-footer"><div><span class="footer-dot"/>内容安全检测已开启</div><button @click="showAction('了解内容安全')">了解内容安全 <ArrowDown :size="12" /></button></div>
+      <section class="result-panel panel" aria-labelledby="result-title">
+        <div class="result-top">
+          <div class="panel-heading">
+            <div class="result-icon"><Layers2 :size="17" /></div>
+            <div><h2 id="result-title">创作结果</h2><p>{{ resultDescription }}</p></div>
+          </div>
+          <span v-if="taskIsDemo" class="demo-badge"><i />演示数据</span>
+        </div>
+        <div v-if="taskError" class="task-error" role="alert">
+          <span>{{ taskError }}</span>
+          <button v-if="taskId" type="button" :disabled="isBusy" @click="retryTaskQuery">重试查询</button>
+          <button v-else type="button" :disabled="isBusy || !selectedProductId" @click="handleGenerate">重新提交</button>
+        </div>
+        <div v-if="submitting || isTaskActive" class="task-progress" aria-live="polite">
+          <div class="progress-label">
+            <strong>{{ resultTitle }}</strong>
+            <span>{{ task ? statusLabel(task.status) : '提交中' }}</span>
+          </div>
+          <el-progress :percentage="task?.progress ?? 0" :show-text="false" />
+          <p>{{ task?.stage || (submitting ? '正在创建任务' : '等待下一次状态查询') }}</p>
+        </div>
+        <div v-else-if="task?.status === 'FAILED' || task?.status === 'CANCELLED'" class="task-state" role="status">
+          <div class="state-mark failed"><RefreshCw v-if="task.status === 'FAILED'" :size="20" /><span v-else>×</span></div>
+          <h3>{{ resultTitle }}</h3>
+          <p>{{ resultDescription }}</p>
+          <button v-if="task.status === 'FAILED'" class="primary-action" type="button" @click="handleGenerate">调整参数后重试</button>
+        </div>
+        <div v-else-if="task?.status === 'SUCCEEDED'" class="generated-content">
+          <div v-if="task.result?.candidates.length" class="candidate-head">
+            <strong>候选方案</strong>
+            <div v-if="task.result.candidates.length > 1" class="candidate-switch">
+              <button
+                v-for="(item, index) in task.result.candidates"
+                :key="item.id"
+                type="button"
+                :class="{ active: activeCandidateIndex === index }"
+                :aria-label="'查看候选方案 ' + (index + 1)"
+                @click="activeCandidateIndex = index"
+              >{{ String(index + 1).padStart(2, '0') }}</button>
+            </div>
+          </div>
+          <div v-if="activeCandidate?.imageUrl" class="preview-image">
+            <img :src="activeCandidate.imageUrl" alt="生成的商品图片" />
+            <span class="image-label"><Image :size="12" />接口返回图片</span>
+          </div>
+          <div v-else-if="mode !== 'TEXT_ONLY'" class="image-unavailable">
+            <div><Image :size="22" /><strong>没有图片结果</strong></div>
+            <p>当前演示后端未返回图片内容，因此不展示模拟图片。</p>
+          </div>
+          <div v-if="activeCandidate" class="copy-preview">
+            <div class="copy-label">
+              <span>接口返回文案</span>
+              <button class="copy-button" type="button" @click="handleCopy"><Copy :size="13" />复制</button>
+            </div>
+            <h3>{{ activeCandidate.copyTitle }}</h3>
+            <p>{{ activeCandidate.copyBody }}</p>
+            <div v-if="activeCandidate.hashtags.length" class="hashtags">
+              <span v-for="tag in activeCandidate.hashtags" :key="tag">#{{ tag }}</span>
+            </div>
+          </div>
+          <div v-else class="inline-empty result-empty">任务已完成，但没有返回候选内容。</div>
+          <div v-if="task.result?.qualityChecks.length" class="quality-checks">
+            <strong>演示检查结果</strong>
+            <div v-for="check in task.result.qualityChecks" :key="check.name" class="quality-item">
+              <span :class="{ passed: check.passed }">{{ check.passed ? '通过' : '未通过' }}</span>
+              <span>{{ check.name }}：{{ check.message }}</span>
+            </div>
+          </div>
+          <div class="result-actions">
+            <button class="secondary-action" type="button" :disabled="isBusy" @click="handleGenerate">
+              <RefreshCw :size="14" />重新生成
+            </button>
+            <a
+              v-if="activeCandidate?.imageUrl"
+              class="secondary-action download-action"
+              :href="activeCandidate.imageUrl"
+              download
+              target="_blank"
+              rel="noreferrer"
+            ><Download :size="14" />下载图片</a>
+          </div>
+        </div>
+        <div v-else-if="!taskError" class="empty-result">
+          <div class="empty-art"><div class="empty-glow" /><div class="empty-card card-back"><span /><i /><b /></div><div class="empty-card card-front"><div class="empty-spark"><Sparkles :size="21" /></div><span /><i /><i /><b /></div></div>
+          <h3>{{ resultTitle }}</h3>
+          <p>{{ resultDescription }}</p>
+          <div class="empty-steps"><span><i>1</i>选择创作模式</span><b /><span><i>2</i>完善创作要求</span><b /><span><i>3</i>提交生成任务</span></div>
+        </div>
+        <div class="result-footer">
+          <div><span class="footer-dot" />演示结果需人工确认</div>
+          <span v-if="task?.taskId">任务编号：{{ task.taskId }}</span>
+        </div>
       </section>
     </div>
-    <div class="bottom-tip"><span><Sparkles :size="13" />灵感提示</span><p>试试描述具体的使用场景，例如「周末野餐时，与朋友分享的轻松氛围」。</p><button @click="extra = '周末野餐时，与朋友分享的轻松氛围'">试试这个 <ArrowRight :size="12" /></button></div>
+    <aside class="bottom-tip">
+      <span><Sparkles :size="13" />灵感提示</span>
+      <p>试试描述具体的使用场景，例如「周末野餐时，与朋友分享的轻松氛围」。</p>
+      <button type="button" :disabled="isBusy" @click="requirements = '周末野餐时，与朋友分享的轻松氛围'">试试这个 <ArrowRight :size="12" /></button>
+    </aside>
   </div>
 </template>
-
-<style scoped lang="scss">
-@use '../../styles/variables' as *;
-.page-wrap{max-width:1440px;margin:0 auto}.page-heading{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:21px}.eyebrow{display:flex;align-items:center;gap:7px;color:$brand;font-size:11px;font-weight:550;margin-bottom:7px}.eyebrow-dot{width:6px;height:6px;background:$brand;border-radius:50%;box-shadow:0 0 0 3px #6558f51a}h1{font-size:22px;line-height:1.3;font-weight:600;margin:0;letter-spacing:-.25px}.page-heading p{font-size:13px;color:$text-secondary;margin:6px 0 0}.history-button{height:33px;padding:0 12px;border:1px solid $border;border-radius:6px;background:#fff;color:$text-secondary;display:flex;align-items:center;gap:7px;font-size:12px}.history-button:hover,.secondary-action:hover{border-color:#c9c4fc;color:$brand}.workbench{display:grid;grid-template-columns:minmax(340px, .83fr) minmax(490px,1.37fr);gap:16px;align-items:stretch}.panel{background:#fff;border:1px solid $border;border-radius:10px;box-shadow:0 2px 12px #1e28500a}.config-panel{padding:19px 21px 15px}.panel-heading{display:flex;align-items:center;gap:10px}.heading-icon,.result-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:$brand-soft;color:$brand}.panel-heading h2{font-size:15px;font-weight:600;margin:0}.panel-heading p{font-size:11px;color:$text-muted;margin:3px 0 0}.help-button{margin-left:auto;border:0;background:none;color:#a3a9b5;padding:5px}.field{margin-top:18px}.field>label,.label-row label{font-size:12px;color:$text-primary;font-weight:550}.label-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.label-row label b{color:$danger;margin-left:2px}.text-action{display:flex;align-items:center;gap:3px;border:0;padding:0;background:none;color:$brand;font-size:11px}.mode-tabs{display:flex;background:#f5f6fa;border-radius:7px;padding:3px;margin-top:8px}.mode-tabs button{flex:1;height:29px;border:0;border-radius:5px;color:$text-secondary;background:transparent;font-size:11px;white-space:nowrap}.mode-tabs button.selected{background:white;color:$brand;font-weight:600;box-shadow:0 1px 4px #20233812}.full-width{width:100%;margin-top:7px}.field-hint{display:flex;align-items:center;gap:4px;margin-top:7px;font-size:10px;color:$success}.field-hint :deep(svg){color:$success}.ratio-options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ratio-options button{height:55px;border:1px solid $border;border-radius:6px;background:white;color:$text-secondary;font-size:10px;display:flex;align-items:center;justify-content:center;gap:7px}.ratio-options button.selected{border-color:$brand;color:$brand;background:#faf9ff}.ratio-shape{display:block;border:1.5px solid currentColor;border-radius:2px;width:13px;height:13px}.ratio-shape.portrait{width:10px;height:15px}.ratio-shape.wide{width:17px;height:10px}.optional{font-size:10px;color:$text-muted}.config-note{display:flex;align-items:center;gap:6px;color:#7a6df0;background:#f8f7ff;border-radius:5px;padding:8px 9px;margin-top:15px;font-size:10px}.generate-button{width:100%;height:40px;border:0;border-radius:6px;background:$brand;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:550;margin-top:12px;box-shadow:0 3px 8px #6558f52e}.generate-button:hover{background:$brand-hover}.generate-button:disabled{opacity:.75;cursor:wait}.generate-button svg:last-child{margin-left:3px}.privacy-note{text-align:center;font-size:10px;color:$text-muted;margin-top:8px}.result-panel{padding:19px 21px 0;display:flex;flex-direction:column;min-height:600px}.result-top{display:flex;align-items:center;justify-content:space-between}.result-icon{background:#eff5ff;color:#4c87e8}.demo-badge{display:flex;align-items:center;gap:6px;border:1px solid #f1e8d6;border-radius:20px;padding:5px 9px;color:#ac8243;font-size:10px;background:#fffdf7}.demo-badge i{width:5px;height:5px;border-radius:50%;background:#e4ad4c}.empty-result{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:15px 0 29px}.empty-art{position:relative;width:200px;height:180px;display:grid;place-items:center}.empty-glow{position:absolute;width:148px;height:130px;border-radius:50%;background:radial-gradient(ellipse,#f0edff 0%,#f7f6ff 58%,transparent 72%)}.empty-card{position:absolute;width:92px;height:116px;border-radius:9px;border:1px solid #eeeef4;box-shadow:0 7px 22px #30305b10;background:#fff;padding:12px}.card-back{transform:translate(28px,-5px) rotate(9deg);background:#faf9ff}.card-back span,.card-back i,.card-back b,.card-front>span,.card-front>i,.card-front>b{display:block;border-radius:3px;background:#f0eff7;height:5px;margin-top:8px}.card-back span{height:37px;background:linear-gradient(135deg,#eae7ff,#faf2e8)}.card-back i{width:80%}.card-back b{width:55%;height:4px}.card-front{transform:translate(-13px,3px) rotate(-6deg);z-index:1}.empty-spark{height:39px;border-radius:5px;background:#f4f1ff;color:$brand;display:grid;place-items:center}.card-front>span{width:83%;background:#e9e6ff}.card-front>i:nth-of-type(1){width:94%}.card-front>i:nth-of-type(2){width:69%}.card-front>b{height:12px;background:#f4f2ff;margin-top:12px}.floating-star{position:absolute;color:#a69bff}.star-a{right:25px;top:29px;font-size:19px}.star-b{left:25px;bottom:38px;font-size:14px}.empty-result h3{font-size:15px;font-weight:600;margin:4px 0 7px}.empty-result>p{text-align:center;color:$text-muted;font-size:11px;line-height:1.8;margin:0}.empty-steps{display:flex;align-items:center;gap:10px;margin-top:25px}.empty-steps span{display:flex;align-items:center;gap:5px;color:$text-secondary;font-size:10px}.empty-steps i{font-style:normal;width:17px;height:17px;display:grid;place-items:center;border-radius:50%;background:#f1efff;color:$brand;font-size:9px}.empty-steps>b{width:15px;height:1px;background:#e4e5ec}.result-footer{height:42px;border-top:1px solid #f0f1f5;display:flex;align-items:center;justify-content:space-between;color:$text-muted;font-size:10px}.result-footer>div{display:flex;align-items:center;gap:6px}.footer-dot{width:6px;height:6px;border-radius:50%;background:$success}.result-footer button{border:0;background:none;color:$text-muted;display:flex;align-items:center;gap:4px;font-size:10px}.bottom-tip{display:flex;align-items:center;gap:10px;padding:12px 14px;margin-top:15px;border-radius:8px;border:1px solid #e9e6ff;background:#faf9ff}.bottom-tip>span{display:flex;align-items:center;gap:5px;color:$brand;font-size:11px;font-weight:550;white-space:nowrap}.bottom-tip p{flex:1;margin:0;color:$text-secondary;font-size:11px}.bottom-tip button{display:flex;align-items:center;gap:4px;border:0;background:none;color:$brand;font-size:11px;white-space:nowrap}.generated-content{padding:19px 0 10px;flex:1;display:flex;flex-direction:column}.candidate-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.candidate-head>strong{font-size:12px;font-weight:550}.candidate-switch{display:flex;gap:5px}.candidate-switch button{width:25px;height:23px;border:1px solid $border;border-radius:5px;background:#fff;color:$text-muted;font-size:10px}.candidate-switch button.active{color:$brand;border-color:$brand;background:#f8f7ff}.preview-image{position:relative;height:230px;border-radius:8px;overflow:hidden;background:#e9eee3}.preview-art{height:100%;position:relative;overflow:hidden;background:linear-gradient(160deg,#dbe6d7 0%,#eceddf 48%,#d5dfd0 100%);display:flex;align-items:center;justify-content:flex-end;padding-right:14%}.sun-glow{position:absolute;width:250px;height:200px;left:15%;top:-90px;background:#fff7d9a6;filter:blur(30px);border-radius:50%}.tea-can{z-index:1;width:91px;height:160px;border-radius:15px 15px 19px 19px;background:linear-gradient(90deg,#e6c989,#fff1c9 45%,#dec17b);box-shadow:12px 17px 20px #53644a38,inset -7px 0 10px #a68c504a;display:flex;flex-direction:column;align-items:center;padding:17px 4px;color:#52634b;transform:rotate(4deg)}.tea-can:before{content:"";position:absolute;top:0;width:86px;height:9px;border-radius:50%;background:#d2b26f;border:1px solid #b69c64}.tea-can span{font-family:serif;font-size:10px;letter-spacing:2px;margin-top:3px}.tea-can i{font-style:normal;text-align:center;font-size:7px;letter-spacing:1px;margin-top:24px;color:#7b7857}.tea-can b{font-size:9px;margin-top:7px}.leaf{position:absolute;width:103px;height:39px;border-radius:100% 0 100% 0;background:linear-gradient(130deg,#879d72,#bdc997);opacity:.85}.leaf:after{content:"";position:absolute;width:1px;height:90%;background:#71865f;left:50%;top:3px;transform:rotate(30deg)}.leaf-one{left:13%;bottom:39px;transform:rotate(-28deg)}.leaf-two{left:29%;top:25px;transform:rotate(160deg) scale(.72)}.art-caption{position:absolute;left:6%;bottom:25px;display:flex;flex-direction:column;color:#425744}.art-caption small{font-size:10px;letter-spacing:1px}.art-caption strong{font-family:serif;font-size:21px;line-height:1.35;margin:6px 0}.art-caption span{font-size:8px;letter-spacing:.5px}.image-label{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:4px;color:#fff;background:#20233873;border-radius:4px;padding:5px 7px;font-size:9px}.copy-preview{padding:14px 2px 10px}.copy-label{display:flex;justify-content:space-between;color:$text-muted;font-size:10px}.copy-button{border:0;background:none;color:$brand;font-size:10px}.copy-preview h3{font-size:14px;margin:9px 0 6px}.copy-preview p{font-size:11px;line-height:1.8;color:$text-secondary;margin:0}.hashtags{font-size:10px;color:$brand;margin-top:8px}.hashtags span{margin-left:7px}.result-actions{margin-top:auto;border-top:1px solid #f0f1f5;padding:12px 0;display:flex;align-items:center;justify-content:space-between}.result-actions>div{display:flex;gap:8px}.secondary-action,.primary-action{height:31px;padding:0 10px;border:1px solid $border;border-radius:5px;background:#fff;color:$text-secondary;font-size:10px;display:flex;align-items:center;gap:5px}.primary-action{background:$brand;border-color:$brand;color:#fff;padding:0 12px}.primary-action:hover{background:$brand-hover}@media(max-width:1100px){.workbench{grid-template-columns:minmax(300px,.8fr) minmax(400px,1.2fr);gap:12px}.config-panel,.result-panel{padding-left:16px;padding-right:16px}.empty-steps{gap:5px}.empty-steps>b{width:8px}}@media(max-width:760px){.workbench{grid-template-columns:1fr}.result-panel{min-height:470px}.config-panel{padding-bottom:15px}.page-heading{align-items:center}.bottom-tip{flex-wrap:wrap}.bottom-tip p{min-width:65%}}@media(max-width:440px){.page-heading p{max-width:245px;line-height:1.6}.history-button{font-size:0;width:34px;justify-content:center;padding:0}.mode-tabs button{font-size:10px}.empty-steps{gap:5px}.empty-steps span{font-size:9px}.result-panel{padding-left:13px;padding-right:13px}}
-</style>
+<style scoped lang="scss" src="./GenerationWorkbench.scss"></style>
