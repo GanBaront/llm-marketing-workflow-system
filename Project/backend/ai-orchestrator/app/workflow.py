@@ -36,7 +36,7 @@ class WorkflowFailure(Exception):
 
 
 def create_chat_model() -> ChatModel:
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     model_name = os.getenv("OPENAI_MODEL", "").strip()
     if not api_key or not model_name:
         raise WorkflowFailure("MODEL_NOT_CONFIGURED", "AI 模型尚未配置，请联系管理员。")

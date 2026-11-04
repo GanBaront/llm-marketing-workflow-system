@@ -56,7 +56,7 @@
 - 先创建任务，再按 `taskId` 轮询状态；推荐间隔为 1、2、3、5 秒，终态后停止。前端中断或离开页面不应将后端任务视作取消。
 - 页面展示持久化任务状态和失败重试入口；演示数据通过商品的 demo 标记识别，不得混入正式业务数据。
 - 前端不得保存模型供应商 API Key，也不直接请求 AI 编排服务。
-- Spring Boot 通过 `AI_ORCHESTRATOR_URL` 调用 FastAPI；两端使用同一 `AI_INTERNAL_TOKEN`。FastAPI 的 `OPENAI_API_KEY`、`OPENAI_MODEL`、可选 `OPENAI_BASE_URL` 和 `OPENAI_TIMEOUT_SECONDS` 只配置于 AI 服务。
+- Spring Boot 通过 `AI_ORCHESTRATOR_URL` 调用 FastAPI；两端使用同一 `AI_INTERNAL_TOKEN`。FastAPI 的 `DEEPSEEK_API_KEY`、`OPENAI_MODEL`、可选 `OPENAI_BASE_URL` 和 `OPENAI_TIMEOUT_SECONDS` 只配置于 AI 服务。
 - Spring Boot 启动时会把遗留的 `PROCESSING` 任务标记为 `FAILED / SERVICE_RESTARTED`；当前不使用持久消息队列，也不自动续跑。
 - 工作流节点耗时、状态和稳定错误码保存到 `generation_node_executions`，不包含提示词、原始模型响应或密钥，也不扩展当前公开任务响应结构。
 - 本地前端 Vite 开发服务器将 `/api` 代理到 `http://localhost:8080`；生产环境应由部署配置提供反向代理或设置 `VITE_API_BASE_URL`。

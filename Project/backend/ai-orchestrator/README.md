@@ -9,7 +9,7 @@ Set these environment variables in the local shell or deployment environment; do
 | Variable | Required | Purpose |
 |---|---|---|
 | `AI_INTERNAL_TOKEN` | Yes | Shared token for Spring Boot to call the internal endpoint |
-| `OPENAI_API_KEY` | Yes for generation | OpenAI-compatible provider credential |
+| `DEEPSEEK_API_KEY` | Yes for generation | DeepSeek API credential |
 | `OPENAI_MODEL` | Yes for generation | Provider model name |
 | `OPENAI_BASE_URL` | No | Provider-compatible API base URL; omit for the provider default |
 | `OPENAI_TIMEOUT_SECONDS` | No | Model request timeout, defaults to `45` |

@@ -13,7 +13,7 @@ mvn spring-boot:run
 
 The service listens on port 8080 by default; override with SERVER_PORT. Do not commit connection credentials or put passwords in source files.
 
-For text generation, start the AI service in `../ai-orchestrator` and configure `AI_ORCHESTRATOR_URL`, `AI_INTERNAL_TOKEN`, `OPENAI_API_KEY`, `OPENAI_MODEL`, and optionally `OPENAI_BASE_URL`. Configure the same internal token in both services. The model key belongs only in the AI service environment. Image and image-plus-copy modes are not available yet.
+For text generation, start the AI service in `../ai-orchestrator` and configure `AI_ORCHESTRATOR_URL`, `AI_INTERNAL_TOKEN`, `DEEPSEEK_API_KEY`, `OPENAI_MODEL`, and optionally `OPENAI_BASE_URL`. Configure the same internal token in both services. The model key belongs only in the AI service environment. Image and image-plus-copy modes are not available yet.
 
 The database has no product rows by default. To exercise the workbench with clearly marked demo products, optionally run [`../../database/seeds/demo_products.sql`](../../database/seeds/demo_products.sql) once in Navicat. The service never inserts seed data automatically.
 
