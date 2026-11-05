@@ -11,6 +11,9 @@ import com.marketing.businessapi.generation.GenerationModels.GenerationResult;
 import com.marketing.businessapi.generation.GenerationModels.QualityCheck;
 import com.marketing.businessapi.generation.GenerationModels.TaskError;
 import com.marketing.businessapi.generation.GenerationModels.TaskResponse;
+import com.marketing.businessapi.generation.GenerationModels.TaskListItem;
+import com.marketing.businessapi.generation.GenerationModels.TaskPage;
+import com.marketing.businessapi.generation.GenerationModels.GenerationMode;
 import com.marketing.businessapi.generation.GenerationModels.TaskStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,16 +39,17 @@ public class GenerationTaskRepository {
     }
 
     @Transactional
-    public void save(TaskResponse task, String productId, String mode, String copyTone,
+    public void save(TaskResponse task, String productId, String campaignId, String mode, String copyTone,
             String imageRatio, String requirements) {
         jdbc.update("""
                 INSERT INTO generation_tasks
-                    (task_id, product_id, mode, copy_tone, image_ratio, requirements,
+                    (task_id, product_id, campaign_id, mode, copy_tone, image_ratio, requirements,
                      status, progress, stage, error_code, error_message, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 task.taskId(),
                 productId,
+                campaignId,
                 mode,
                 copyTone,
                 imageRatio,
@@ -216,6 +220,35 @@ public class GenerationTaskRepository {
         return new TaskResponse(
                 header.taskId(), header.status(), header.progress(), header.stage(),
                 result, error, header.createdAt(), header.updatedAt());
+    }
+
+    public TaskPage listTasks(TaskStatus status, String productId, String keyword, int page, int pageSize) {
+        String filter = " WHERE (? IS NULL OR t.status = ?)"
+                + " AND (? IS NULL OR t.product_id = ?)"
+                + " AND (? IS NULL OR t.task_id LIKE CONCAT('%', ?, '%') OR p.name LIKE CONCAT('%', ?, '%'))";
+        List<TaskListItem> items = jdbc.query("""
+                SELECT t.task_id, t.product_id, p.name AS product_name, p.is_demo, t.mode, t.status,
+                       t.campaign_id, c.name AS campaign_name, t.progress, t.stage, t.error_code,
+                       t.created_at, t.updated_at
+                FROM generation_tasks t JOIN products p ON p.product_id = t.product_id
+                LEFT JOIN marketing_campaigns c ON c.campaign_id = t.campaign_id
+                """ + filter + " ORDER BY t.created_at DESC, t.task_id DESC LIMIT ? OFFSET ?",
+                (rs, row) -> new TaskListItem(rs.getString("task_id"), rs.getString("product_id"),
+                        rs.getString("product_name"), rs.getBoolean("is_demo"),
+                        rs.getString("campaign_id"), rs.getString("campaign_name"),
+                        GenerationMode.valueOf(rs.getString("mode")), TaskStatus.valueOf(rs.getString("status")),
+                        rs.getInt("progress"), rs.getString("stage"), rs.getString("error_code"),
+                        fromDatabaseTime(rs.getObject("created_at", LocalDateTime.class)),
+                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class))),
+                status == null ? null : status.name(), status == null ? null : status.name(),
+                productId, productId, keyword, keyword, keyword,
+                pageSize, (long) (page - 1) * pageSize);
+        Long total = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM generation_tasks t JOIN products p ON p.product_id = t.product_id
+                LEFT JOIN marketing_campaigns c ON c.campaign_id = t.campaign_id
+                """ + filter, Long.class, status == null ? null : status.name(),
+                status == null ? null : status.name(), productId, productId, keyword, keyword, keyword);
+        return new TaskPage(items, page, pageSize, total == null ? 0 : total);
     }
 
     private String writeHashtags(List<String> hashtags) {

@@ -16,7 +16,7 @@ class AiWireContractTest {
     void serializesInternalRequestUsingPythonSnakeCaseFields() throws Exception {
         var fact = new ConfirmedFact("f1", "工艺", "低温萃取");
         var product = new GenerationProductContext("p1", "茶", "饮品", "品牌", null, null, List.of(fact));
-        var request = new AiOrchestratorClient.AiGenerationRequest("gen_1", product, "FRESH_NATURAL", "清爽");
+        var request = new AiOrchestratorClient.AiGenerationRequest("gen_1", product, null, "FRESH_NATURAL", "清爽");
 
         String json = mapper.writeValueAsString(request);
 

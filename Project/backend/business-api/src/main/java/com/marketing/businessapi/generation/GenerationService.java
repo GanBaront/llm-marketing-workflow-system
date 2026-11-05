@@ -4,6 +4,7 @@ import com.marketing.businessapi.generation.GenerationModels.*;
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;
 import com.marketing.businessapi.generation.repository.GenerationTaskRepository;
 import com.marketing.businessapi.generation.repository.ProductRepository;
+import com.marketing.businessapi.campaign.repository.CampaignRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -24,14 +25,16 @@ public class GenerationService {
     private final ProductRepository products;
     private final GenerationTaskRepository tasks;
     private final AiOrchestratorClient orchestrator;
+    private final CampaignRepository campaigns;
     private final ThreadPoolExecutor executor;
     private final Semaphore taskSlots = new Semaphore(24);
 
     public GenerationService(ProductRepository products, GenerationTaskRepository tasks,
-            AiOrchestratorClient orchestrator, ThreadPoolExecutor generationTaskExecutor) {
+            AiOrchestratorClient orchestrator, CampaignRepository campaigns, ThreadPoolExecutor generationTaskExecutor) {
         this.products = products;
         this.tasks = tasks;
         this.orchestrator = orchestrator;
+        this.campaigns = campaigns;
         this.executor = generationTaskExecutor;
     }
 
@@ -49,6 +52,11 @@ public class GenerationService {
         if (!products.existsActive(request.productId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "商品不存在或不可用");
         }
+        if (request.campaignId() != null && !request.campaignId().isBlank()
+                && !campaigns.isUsableForGeneration(request.campaignId(), request.productId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "活动不存在、已归档/完成，或与所选商品不匹配。");
+        }
         if (!taskSlots.tryAcquire()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "生成任务较多，请稍后重试。");
         }
@@ -58,7 +66,7 @@ public class GenerationService {
         TaskResponse queued = new TaskResponse(id, TaskStatus.QUEUED, 0, "QUEUED", null, null, now, now);
         boolean submitted = false;
         try {
-            tasks.save(queued, request.productId(), request.mode().name(), request.copyTone().name(),
+            tasks.save(queued, request.productId(), clean(request.campaignId()), request.mode().name(), request.copyTone().name(),
                     request.imageRatio().name(), request.requirements());
             executor.execute(() -> runTask(id, request));
             submitted = true;
@@ -75,6 +83,21 @@ public class GenerationService {
         return tasks.findById(id);
     }
 
+    public TaskPage listTasks(String status, String productId, String keyword, int page, int pageSize) {
+        if (page < 1 || pageSize < 1 || pageSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
+        }
+        TaskStatus taskStatus = null;
+        if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
+            try {
+                taskStatus = TaskStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "任务状态参数无效");
+            }
+        }
+        return tasks.listTasks(taskStatus, clean(productId), clean(keyword), page, pageSize);
+    }
+
     private void runTask(String taskId, CreateTaskRequest request) {
         try {
             tasks.markProcessing(taskId, 10, "正在准备已确认的商品资料");
@@ -87,8 +110,20 @@ public class GenerationService {
                 tasks.failTask(taskId, "PRODUCT_FACT_TOO_LONG", "已确认商品资料过长，请整理后重试。");
                 return;
             }
+            CampaignPromptContext campaign = null;
+            if (request.campaignId() != null && !request.campaignId().isBlank()) {
+                if (!campaigns.isUsableForGeneration(request.campaignId(), request.productId())) {
+                    tasks.failTask(taskId, "CAMPAIGN_UNAVAILABLE", "活动资料不可用，请重新选择活动。");
+                    return;
+                }
+                campaign = campaigns.findPromptContext(request.campaignId());
+                if (campaign == null) {
+                    tasks.failTask(taskId, "CAMPAIGN_UNAVAILABLE", "活动资料不可用，请重新选择活动。");
+                    return;
+                }
+            }
             tasks.markProcessing(taskId, 35, "正在执行文案生成工作流");
-            AiCopyResponse result = orchestrator.generateCopy(taskId, product, request);
+            AiCopyResponse result = orchestrator.generateCopy(taskId, product, campaign, request);
             tasks.completeTask(taskId, result);
         } catch (AiOrchestratorException exception) {
             tasks.failTask(taskId, exception.errorCode(), exception.getMessage());
@@ -103,4 +138,6 @@ public class GenerationService {
     public void markTasksInterruptedByRestart() {
         tasks.failTasksLeftProcessingAfterRestart();
     }
+
+    private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
 }

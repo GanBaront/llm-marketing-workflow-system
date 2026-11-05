@@ -9,6 +9,7 @@ import { useGenerationWorkbench } from './useGenerationWorkbench'
 import type { CopyTone, GenerationMode } from '../../shared/api/generation'
 const {
   mode, copyTone, requirements, products, selectedProductId,
+  campaign, campaignError,
   productLoading, productError, task, taskId, submitting, polling, taskError,
   activeCandidateIndex, activeCandidate, isBusy, taskIsDemo,
   loadProducts, startGeneration, retryTaskQuery, copyActiveCopy,
@@ -73,6 +74,11 @@ onMounted(loadProducts)
       </div>
       <div class="page-context"><Clock3 :size="15" />任务结果即时查询</div>
     </header>
+    <div v-if="campaign" class="campaign-banner">
+      <div><strong>活动创作：{{ campaign.name }}</strong><p>{{ campaign.objective }} · {{ campaign.channels.join('、') }} · {{ campaign.theme }}</p></div>
+      <router-link to="/campaigns">活动管理</router-link>
+    </div>
+    <div v-if="campaignError" class="inline-error campaign-error" role="alert"><span>{{ campaignError }}</span><router-link to="/campaigns">返回活动</router-link></div>
     <div class="workbench">
       <section class="config-panel panel" aria-labelledby="config-title">
         <div class="panel-heading">
@@ -108,7 +114,7 @@ onMounted(loadProducts)
             class="full-width"
             size="large"
             :loading="productLoading"
-            :disabled="isBusy || productLoading"
+            :disabled="isBusy || productLoading || Boolean(campaign)"
             placeholder="请选择商品"
           >
             <el-option v-for="item in products" :key="item.id" :value="item.id">
@@ -117,7 +123,8 @@ onMounted(loadProducts)
             </el-option>
           </el-select>
           <small v-if="selectedProductId && !productError" class="field-hint">
-            <Check :size="12" />商品资料将用于生成任务
+            <Check :size="12" />仅使用已确认商品事实
+            <router-link class="manage-link" to="/products">管理商品资料</router-link>
           </small>
         </div>
         <div class="field">
@@ -147,7 +154,7 @@ onMounted(loadProducts)
         <button
           class="generate-button"
           type="button"
-          :disabled="isBusy || productLoading || products.length === 0 || !selectedProductId"
+          :disabled="isBusy || productLoading || products.length === 0 || !selectedProductId || Boolean(campaignError)"
           @click="handleGenerate"
         >
           <el-icon v-if="isBusy" class="is-loading"><RefreshCw :size="16" /></el-icon>

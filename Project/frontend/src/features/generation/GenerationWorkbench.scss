@@ -7,6 +7,11 @@
 h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 .page-heading p { font-size: 13px; color: $text-secondary; margin: 6px 0 0; }
 .page-context { height: 34px; padding: 0 11px; border: 1px solid $border; border-radius: 6px; background: #fff; color: $text-secondary; display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.campaign-banner { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:13px 16px; margin:0 0 16px; border:1px solid #dfdcff; border-radius:8px; background:#faf9ff; }
+.campaign-banner strong { font-size:13px; color:$text-primary; }
+.campaign-banner p { margin:4px 0 0; color:$text-secondary; font-size:12px; line-height:1.5; }
+.campaign-banner a,.campaign-error a { color:$brand; text-decoration:none; white-space:nowrap; font-size:12px; }
+.campaign-error { margin-bottom:16px; }
 .workbench { display: grid; grid-template-columns: minmax(340px, .83fr) minmax(490px, 1.37fr); gap: 16px; align-items: stretch; }
 .panel { background: #fff; border: 1px solid $border; border-radius: 10px; box-shadow: 0 2px 12px #1e28500a; }
 .config-panel { padding: 20px; }
@@ -22,6 +27,7 @@ h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 .product-meta { float: right; color: $text-muted; font-size: 12px; }
 .product-meta i { margin-left: 8px; padding: 2px 5px; border-radius: 4px; background: #fff8e9; color: #9d7535; font-style: normal; }
 .field-hint { display: flex; align-items: center; gap: 5px; margin-top: 8px; font-size: 12px; color: $success; }
+.field-hint .manage-link { margin-left: auto; color: $brand; text-decoration: none; }
 .mode-tabs { display: flex; background: #f5f6fa; border-radius: 7px; padding: 3px; margin-top: 8px; }
 .mode-tabs button { flex: 1; min-width: 0; height: 34px; border: 0; border-radius: 5px; color: $text-secondary; background: transparent; font-size: 13px; white-space: nowrap; }
 .mode-tabs button.selected { background: #fff; color: $brand; font-weight: 600; box-shadow: 0 1px 4px #20233812; }
@@ -123,6 +129,7 @@ h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
   .empty-steps > b { width: 8px; }
 }
 @media (max-width: 760px) {
+  .campaign-banner { align-items:flex-start; flex-direction:column; }
   .workbench { grid-template-columns: 1fr; }
   .result-panel { min-height: 470px; }
   .page-heading { align-items: center; }

@@ -1,6 +1,6 @@
 # AI 内容生成工作台接口契约
 
-前端只调用 Spring Boot 业务 API；业务 API 负责商品和品牌数据校验，并协调 AI 编排服务。业务 API 使用 MySQL 持久化商品、生成任务、候选结果、质量检查和后端工作流节点记录；基础建表脚本见 Project/database/schema.sql，已有数据库需手动应用 Project/database/migrations/2026-11-04-ai-copy-workflow.sql。数据库凭据通过 DB_URL、DB_USERNAME、DB_PASSWORD 环境变量提供，不写入源码。文案由独立 FastAPI + LangGraph 工作流生成，模型采用 OpenAI 兼容接口，模型凭据只配置在 AI 服务环境变量。演示商品带有 demo: DEMO 标记，不得作为正式业务数据使用。
+前端只调用 Spring Boot 业务 API；业务 API 负责商品、品牌和活动数据校验，并协调 AI 编排服务。业务 API 使用 MySQL 持久化商品、营销活动、生成任务、候选结果、质量检查和后端工作流节点记录；基础建表脚本见 Project/database/schema.sql。已有数据库需依次手动应用 `Project/database/migrations/2026-11-04-ai-copy-workflow.sql` 和 `Project/database/migrations/2026-11-05-marketing-campaigns.sql`。数据库凭据通过 DB_URL、DB_USERNAME、DB_PASSWORD 环境变量提供，不写入源码。文案由独立 FastAPI + LangGraph 工作流生成，模型采用 OpenAI 兼容接口，模型凭据只配置在 AI 服务环境变量。演示商品带有 demo: DEMO 标记，不得作为正式业务数据使用。
 
 ## 查询可用商品
 
@@ -19,6 +19,28 @@
 }
 ```
 
+## 商品与品牌资料维护
+
+资料维护接口供商品、品牌管理页面使用。当前项目未接入登录鉴权，这些接口暂不做用户身份和资源归属校验。
+
+- `GET /api/v1/brands?keyword=&status=ALL&page=1&pageSize=100`：分页查询品牌；`status` 支持 `ALL | ACTIVE | INACTIVE`。
+- `POST /api/v1/brands`、`PUT /api/v1/brands/{brandId}`：创建或完整更新品牌，字段为 `name`、`description`、`positioning`、`tone`、`visualGuidelines`、`status`。
+- `GET /api/v1/management/products?keyword=&brandId=&status=ALL&page=1&pageSize=20`：分页查询全部状态商品，并返回品牌、演示标记和已确认事实数量。
+- `POST /api/v1/management/products`、`PUT /api/v1/management/products/{productId}`：创建或完整更新商品，字段为 `name`、`brandId`、`category`、`imageUrl`、`status`、`demo`。
+- `GET /api/v1/products/{productId}/facts`：查询商品事实及其来源和确认状态。
+- `POST /api/v1/products/{productId}/facts`：新增事实，字段为 `name`、`value`、`sourceType`、`sourceNote`。省略 `sourceType` 时按 `USER_CONFIRMED` 处理；`USER_CONFIRMED` 会确认，`IMAGE_OBSERVED` 和 `AI_INFERRED` 始终未确认。
+- `PATCH /api/v1/product-facts/{factId}/confirmation`：请求体 `{ "confirmed": true }`，只允许确认或撤销 `USER_CONFIRMED` 事实。
+
+商品与品牌状态为 `ACTIVE | INACTIVE`。确认事实的查询/生成边界不变：只有 `source_type = USER_CONFIRMED` 且 `is_confirmed = 1` 的事实会进入文案工作流。数据库结构沿用现有表，无需应用新的 schema 迁移。
+
+## 营销活动
+
+- `GET /api/v1/campaigns?keyword=&productId=&status=ALL&page=1&pageSize=20`：分页查询活动，可按活动/商品名称、商品和状态筛选。
+- `GET /api/v1/campaigns/{campaignId}`：查询活动详情。
+- `POST /api/v1/campaigns`、`PUT /api/v1/campaigns/{campaignId}`：创建或完整更新活动。字段为 `name`、`productId`、`objective`、`targetAudience`、`channels`、`theme`、`copyTone`、`requirements`、`status`、`startAt`、`endAt`。
+- `status` 为 `DRAFT | ACTIVE | COMPLETED | ARCHIVED`；不提供物理删除。活动必须关联启用商品；开始/结束时间可不填，结束时间不得早于开始时间。已有生成任务关联活动后，不允许更换该活动的商品。
+- 当前项目没有登录鉴权，活动维护与查询接口暂不做用户身份和资源归属校验。
+
 ## 创建生成任务
 
 `POST /api/v1/generation-tasks`
@@ -26,6 +48,7 @@
 ```json
 {
   "productId": "prd_123",
+  "campaignId": "cmp_optional",
   "mode": "TEXT_ONLY",
   "copyTone": "FRESH_NATURAL",
   "imageRatio": "PORTRAIT_3_4",
@@ -33,7 +56,9 @@
 }
 ```
 
-字段约束：`productId` 必填；`mode` 保留 `TEXT_ONLY | IMAGE_ONLY | TEXT_AND_IMAGE` 枚举，但当前仅接受 `TEXT_ONLY`；其他模式返回 `400 FEATURE_NOT_AVAILABLE`，不会创建任务。`copyTone` 为 `FRESH_NATURAL | PLAYFUL | PROFESSIONAL | WARM`；`imageRatio` 为 `SQUARE_1_1 | PORTRAIT_3_4 | LANDSCAPE_16_9`（文案模式忽略）；`requirements` 可选，最多 200 字。
+字段约束：`productId` 必填；`campaignId` 可选，非空时活动必须存在、状态为 `DRAFT` 或 `ACTIVE`，且关联同一商品；`mode` 保留 `TEXT_ONLY | IMAGE_ONLY | TEXT_AND_IMAGE` 枚举，但当前仅接受 `TEXT_ONLY`；其他模式返回 `400 FEATURE_NOT_AVAILABLE`，不会创建任务。`copyTone` 为 `FRESH_NATURAL | PLAYFUL | PROFESSIONAL | WARM`；`imageRatio` 为 `SQUARE_1_1 | PORTRAIT_3_4 | LANDSCAPE_16_9`（文案模式忽略）；`requirements` 可选，最多 200 字。
+
+关联活动时，Spring Boot 将活动目标、客群、渠道和主题随商品资料传入 FastAPI。LangGraph 将其作为创作方向，不能将活动资料当作商品事实；商品事实仍只来自已确认事实集合。未关联活动的请求保持原有行为。
 
 返回 `202 Accepted`。任务先以 `QUEUED` 创建，业务 API 使用有界后台执行器处理，并更新为 `PROCESSING` 后到达终态：
 
@@ -44,6 +69,14 @@
 当队列容量耗尽时返回 `503 SERVICE_UNAVAILABLE`。FastAPI 未配置内部令牌时服务拒绝请求；模型未配置或调用失败时任务进入 `FAILED` 并返回稳定错误码和安全消息。
 
 ## 查询任务状态和结果
+
+### 任务中心分页列表
+
+`GET /api/v1/generation-tasks?status=ALL&productId=&keyword=&page=1&pageSize=20`
+
+只读分页查询任务摘要。`status` 支持 `ALL | QUEUED | PROCESSING | SUCCEEDED | FAILED | CANCELLED`；`productId` 可选；`keyword` 同时匹配任务编号和商品名称；`page` 从 1 开始，`pageSize` 为 1 至 100。返回 `items`、`page`、`pageSize`、`total`；每条任务摘要包含 `taskId`、`productId`、`productName`、`productDemo`、`campaignId`、`campaignName`、`mode`、`status`、`progress`、`stage`、`errorCode`、`createdAt` 和 `updatedAt`。任务中心详情继续使用下述详情接口，不重复返回候选文案。
+
+当前尚未接入登录鉴权，列表会返回数据库中所有生成任务；不得将其部署为多用户服务而不补充用户身份和资源归属校验。
 
 `GET /api/v1/generation-tasks/{taskId}`
 

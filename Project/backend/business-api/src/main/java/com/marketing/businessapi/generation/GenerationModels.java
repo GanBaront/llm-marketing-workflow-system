@@ -16,7 +16,7 @@ public final class GenerationModels {
     public enum TaskStatus { QUEUED, PROCESSING, SUCCEEDED, FAILED, CANCELLED }
     public record ProductSummary(String id, String name, String brandName, String imageUrl, String demo) {}
     public record ProductPage(List<ProductSummary> items, int page, int pageSize, long total) {}
-    public record CreateTaskRequest(@NotBlank String productId, @NotNull GenerationMode mode,
+    public record CreateTaskRequest(@NotBlank String productId, @Size(max = 64) String campaignId, @NotNull GenerationMode mode,
             @NotNull CopyTone copyTone, @NotNull ImageRatio imageRatio, @Size(max = 200) String requirements) {}
     public record CreateTaskResponse(String taskId, TaskStatus status, OffsetDateTime createdAt) {}
     public record QualityCheck(String name, boolean passed, String message) {}
@@ -24,6 +24,14 @@ public final class GenerationModels {
     public record GenerationResult(List<Candidate> candidates, List<QualityCheck> qualityChecks) {}
     public record TaskResponse(String taskId, TaskStatus status, int progress, String stage,
             GenerationResult result, TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+    public record TaskListItem(String taskId, String productId, String productName, boolean productDemo,
+            String campaignId, String campaignName,
+            GenerationMode mode, TaskStatus status, int progress, String stage, String errorCode,
+            OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+    public record TaskPage(List<TaskListItem> items, int page, int pageSize, long total) {}
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    public record CampaignPromptContext(String id, String name, String objective,
+            String targetAudience, List<String> channels, String theme) {}
     public record TaskError(String errorCode, String message) {}
     public record ApiError(String code, String message, String traceId) {}
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)

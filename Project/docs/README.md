@@ -12,6 +12,7 @@
 
 - [核心业务表结构](../database/schema.sql)：品牌、商品事实、生成任务及结果表。
 - [文案工作流增量迁移](../database/migrations/2026-11-04-ai-copy-workflow.sql)：已有数据库应用候选元数据列和节点执行表。
+- [营销活动增量迁移](../database/migrations/2026-11-05-marketing-campaigns.sql)：新增活动表并将活动关联到生成任务。
 - [本地演示商品（可选）](../database/seeds/demo_products.sql)：仅用于验证工作台流程，记录均标记为演示数据。
 
 ### API

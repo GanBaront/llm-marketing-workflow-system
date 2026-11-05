@@ -27,4 +27,13 @@ public class GenerationController {
 
     @GetMapping("/generation-tasks/{taskId}")
     public TaskResponse task(@PathVariable String taskId) { return service.getTask(taskId); }
+
+    @GetMapping("/generation-tasks")
+    public TaskPage tasks(@RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(required = false) String productId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        return service.listTasks(status, productId, keyword, page, pageSize);
+    }
 }

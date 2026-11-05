@@ -24,11 +24,23 @@ class ProductContext(BaseModel):
     confirmed_facts: list[ConfirmedFact] = Field(default_factory=list, max_length=100)
 
 
+class CampaignContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=160)
+    objective: str = Field(min_length=1, max_length=500)
+    target_audience: str = Field(min_length=1, max_length=500)
+    channels: list[str] = Field(min_length=1, max_length=8)
+    theme: str = Field(min_length=1, max_length=500)
+
+
 class CopyGenerationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_id: str = Field(min_length=1, max_length=64)
     product: ProductContext
+    campaign: CampaignContext | None = None
     copy_tone: Literal["FRESH_NATURAL", "PLAYFUL", "PROFESSIONAL", "WARM"]
     requirements: str | None = Field(default=None, max_length=200)
 

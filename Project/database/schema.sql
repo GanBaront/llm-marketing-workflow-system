@@ -54,9 +54,36 @@ CREATE TABLE IF NOT EXISTS `product_facts` (
     ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `marketing_campaigns` (
+  `campaign_id` VARCHAR(64) NOT NULL,
+  `product_id` VARCHAR(64) NOT NULL,
+  `name` VARCHAR(160) NOT NULL,
+  `objective` VARCHAR(500) NOT NULL,
+  `target_audience` VARCHAR(500) NOT NULL,
+  `channels` JSON NOT NULL,
+  `theme` VARCHAR(500) NOT NULL,
+  `copy_tone` VARCHAR(32) NOT NULL,
+  `requirements` VARCHAR(200) NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
+    COMMENT 'DRAFT、ACTIVE、COMPLETED 或 ARCHIVED',
+  `start_at` DATETIME(3) NULL,
+  `end_at` DATETIME(3) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`campaign_id`),
+  UNIQUE KEY `uq_campaigns_id_product` (`campaign_id`, `product_id`),
+  KEY `idx_campaigns_product_status` (`product_id`, `status`),
+  KEY `idx_campaigns_status_updated` (`status`, `updated_at`),
+  CONSTRAINT `fk_campaigns_product`
+    FOREIGN KEY (`product_id`) REFERENCES `products` (`product_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `generation_tasks` (
   `task_id` VARCHAR(64) NOT NULL,
   `product_id` VARCHAR(64) NOT NULL,
+  `campaign_id` VARCHAR(64) NULL,
   `mode` VARCHAR(24) NOT NULL
     COMMENT 'TEXT_ONLY、IMAGE_ONLY 或 TEXT_AND_IMAGE',
   `copy_tone` VARCHAR(32) NOT NULL,
@@ -72,9 +99,14 @@ CREATE TABLE IF NOT EXISTS `generation_tasks` (
     ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`task_id`),
   KEY `idx_generation_tasks_product` (`product_id`),
+  KEY `idx_generation_tasks_campaign_created` (`campaign_id`, `created_at`),
+  KEY `idx_generation_tasks_campaign_product` (`campaign_id`, `product_id`),
   KEY `idx_generation_tasks_status_created` (`status`, `created_at`),
   CONSTRAINT `fk_generation_tasks_product`
     FOREIGN KEY (`product_id`) REFERENCES `products` (`product_id`)
+    ON UPDATE CASCADE ON DELETE RESTRICT,
+  CONSTRAINT `fk_generation_tasks_campaign_product`
+    FOREIGN KEY (`campaign_id`, `product_id`) REFERENCES `marketing_campaigns` (`campaign_id`, `product_id`)
     ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

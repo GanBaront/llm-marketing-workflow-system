@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Check, Clipboard, Clock3, RefreshCw } from 'lucide-vue-next'
+import { catalogApi, type Product } from '../../shared/api/catalog'
+import { generationApi, type GenerationTask, type GenerationTaskSummary, type TaskStatus } from '../../shared/api/generation'
+
+const items = ref<GenerationTaskSummary[]>([])
+const products = ref<Product[]>([])
+const loading = ref(false)
+const listError = ref('')
+const productLoading = ref(false)
+const detailLoading = ref(false)
+const detailError = ref('')
+const keyword = ref('')
+const productId = ref('')
+const status = ref('ALL')
+const page = ref(1)
+const pageSize = 20
+const total = ref(0)
+const detailVisible = ref(false)
+const selectedTaskId = ref('')
+const taskDetail = ref<GenerationTask | null>(null)
+let listTimer: ReturnType<typeof setInterval> | undefined
+let detailTimer: ReturnType<typeof setInterval> | undefined
+
+const statusOptions: { label: string; value: string }[] = [
+  { label: '全部状态', value: 'ALL' }, { label: '排队中', value: 'QUEUED' },
+  { label: '处理中', value: 'PROCESSING' }, { label: '已完成', value: 'SUCCEEDED' },
+  { label: '失败', value: 'FAILED' }, { label: '已取消', value: 'CANCELLED' },
+]
+const detailCandidate = computed(() => taskDetail.value?.result?.candidates[0] ?? null)
+
+function isActive(value?: TaskStatus) { return value === 'QUEUED' || value === 'PROCESSING' }
+function statusLabel(value: TaskStatus) { return statusOptions.find(item => item.value === value)?.label ?? value }
+function statusTag(value: TaskStatus) {
+  return ({ QUEUED: 'info', PROCESSING: 'primary', SUCCEEDED: 'success', FAILED: 'danger', CANCELLED: 'info' } as const)[value]
+}
+function formatDate(value: string) { return new Date(value).toLocaleString('zh-CN', { hour12: false }) }
+
+async function load(silent = false) {
+  if (loading.value) return
+  loading.value = true
+  listError.value = ''
+  try {
+    const result = await generationApi.listTasks({
+      keyword: keyword.value.trim() || undefined, productId: productId.value || undefined,
+      status: status.value, page: page.value, pageSize,
+    })
+    items.value = result.items
+    total.value = result.total
+    syncListTimer()
+  } catch {
+    listError.value = '任务列表加载失败，请检查业务服务后重试。'
+    if (!silent) ElMessage.error(listError.value)
+  } finally { loading.value = false }
+}
+
+function syncListTimer() {
+  clearInterval(listTimer)
+  if (items.value.some(item => isActive(item.status))) {
+    listTimer = setInterval(() => { if (!loading.value) void load(true) }, 5000)
+  }
+}
+
+async function loadProducts() {
+  productLoading.value = true
+  try { products.value = (await catalogApi.listProducts({ status: 'ALL', page: 1, pageSize: 100 })).items }
+  catch { ElMessage.error('商品筛选项加载失败') }
+  finally { productLoading.value = false }
+}
+
+function search() { page.value = 1; void load() }
+
+async function openDetail(item: GenerationTaskSummary) {
+  selectedTaskId.value = item.taskId
+  taskDetail.value = null
+  detailError.value = ''
+  detailVisible.value = true
+  await loadDetail()
+}
+
+async function loadDetail(silent = false) {
+  if (!selectedTaskId.value || detailLoading.value) return
+  detailLoading.value = true
+  detailError.value = ''
+  try {
+    taskDetail.value = await generationApi.getTask(selectedTaskId.value)
+    syncDetailTimer()
+  } catch {
+    detailError.value = '任务详情加载失败，请检查业务服务后重试。'
+    if (!silent) ElMessage.error(detailError.value)
+  }
+  finally { detailLoading.value = false }
+}
+
+function syncDetailTimer() {
+  clearInterval(detailTimer)
+  if (detailVisible.value && isActive(taskDetail.value?.status)) {
+    detailTimer = setInterval(() => { void loadDetail(true) }, 3000)
+  }
+}
+
+function closeDetail() {
+  clearInterval(detailTimer)
+  detailTimer = undefined
+  selectedTaskId.value = ''
+  taskDetail.value = null
+}
+
+async function copyResult() {
+  const candidate = detailCandidate.value
+  if (!candidate) return
+  const text = [candidate.copyTitle, candidate.copyBody, candidate.hashtags.join(' ')].filter(Boolean).join('\n\n')
+  try { await navigator.clipboard.writeText(text); ElMessage.success('文案已复制') }
+  catch { ElMessage.error('复制失败，请检查浏览器剪贴板权限') }
+}
+
+onMounted(() => { void Promise.all([load(), loadProducts()]) })
+onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
+</script>
+
+<template>
+  <div class="task-page">
+    <header class="page-heading">
+      <div><span class="eyebrow">执行记录</span><h1>任务中心</h1><p>查看生成任务进度、失败原因和已保存的文案结果。</p></div>
+      <el-button :loading="loading" @click="load"><RefreshCw :size="15" />刷新</el-button>
+    </header>
+
+    <section class="filter-bar">
+      <el-input v-model="keyword" clearable placeholder="搜索任务编号或商品名称" @keyup.enter="search" />
+      <el-select v-model="productId" clearable filterable placeholder="全部商品" :loading="productLoading" @change="search"><el-option v-for="product in products" :key="product.id" :label="product.name" :value="product.id" /></el-select>
+      <el-select v-model="status" @change="search"><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
+      <el-button @click="search">筛选</el-button>
+    </section>
+
+    <div v-if="listError" class="inline-error"><span>{{ listError }}</span><el-button link type="primary" @click="load()">重试</el-button></div>
+
+    <section class="table-card" v-loading="loading">
+      <el-table :data="items" row-key="taskId" empty-text="还没有生成任务。完成一次文案生成后，任务会显示在这里。">
+        <el-table-column label="任务编号" min-width="190"><template #default="scope"><button class="task-link" @click="openDetail(scope.row)">{{ scope.row.taskId }}</button><small>{{ formatDate(scope.row.createdAt) }}</small></template></el-table-column>
+        <el-table-column label="商品" min-width="190"><template #default="scope"><span>{{ scope.row.productName }}</span><el-tag v-if="scope.row.productDemo" size="small" type="warning" effect="plain">演示</el-tag></template></el-table-column>
+        <el-table-column prop="campaignName" label="营销活动" min-width="160"><template #default="scope">{{ scope.row.campaignName || '—' }}</template></el-table-column>
+        <el-table-column label="生成类型" width="110"><template #default="scope">{{ scope.row.mode === 'TEXT_ONLY' ? '文案' : scope.row.mode }}</template></el-table-column>
+        <el-table-column label="状态" width="125"><template #default="scope"><el-tag :type="statusTag(scope.row.status)" effect="light">{{ statusLabel(scope.row.status) }}</el-tag><el-progress v-if="isActive(scope.row.status)" :percentage="scope.row.progress" :show-text="false" :stroke-width="4" /></template></el-table-column>
+        <el-table-column label="当前阶段 / 错误" min-width="190" show-overflow-tooltip><template #default="scope">{{ scope.row.errorCode || scope.row.stage || '—' }}</template></el-table-column>
+        <el-table-column label="更新时间" width="180"><template #default="scope">{{ formatDate(scope.row.updatedAt) }}</template></el-table-column>
+        <el-table-column label="操作" width="90" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">查看详情</el-button></template></el-table-column>
+      </el-table>
+      <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="load" /></div>
+    </section>
+
+    <el-drawer v-model="detailVisible" :title="`任务详情 · ${selectedTaskId}`" size="620px" @closed="closeDetail">
+      <div v-loading="detailLoading" class="detail-content">
+        <div v-if="detailError" class="detail-error"><span>{{ detailError }}</span><el-button link type="primary" @click="loadDetail()">重试</el-button></div>
+        <template v-else-if="taskDetail">
+          <div class="detail-status"><el-tag :type="statusTag(taskDetail.status)" effect="light">{{ statusLabel(taskDetail.status) }}</el-tag><span><Clock3 :size="14" />更新于 {{ formatDate(taskDetail.updatedAt) }}</span></div>
+          <div v-if="isActive(taskDetail.status)" class="progress-box"><el-progress :percentage="taskDetail.progress" /><p>{{ taskDetail.stage || '任务处理中' }}</p></div>
+          <el-alert v-if="taskDetail.error" type="error" :title="taskDetail.error.message" :description="taskDetail.error.errorCode" :closable="false" show-icon />
+          <section v-if="detailCandidate" class="result-section"><div class="section-heading"><h2>生成文案</h2><el-button link type="primary" @click="copyResult"><Clipboard :size="14" />复制</el-button></div><h3>{{ detailCandidate.copyTitle }}</h3><p class="copy-body">{{ detailCandidate.copyBody }}</p><div class="hashtags">{{ detailCandidate.hashtags.join('　') }}</div></section>
+          <section v-if="taskDetail.result?.qualityChecks.length" class="result-section"><h2>质量检查（辅助提示）</h2><div v-for="check in taskDetail.result.qualityChecks" :key="check.name" class="check-row"><Check :size="15" :class="check.passed ? 'passed' : 'failed'" /><span>{{ check.name }}</span><small>{{ check.message }}</small></div></section>
+          <div v-if="taskDetail.status === 'SUCCEEDED' && !detailCandidate" class="detail-empty">任务已完成，但没有可展示的文案候选。</div>
+          <div class="review-note">生成内容仅供参考，正式使用前请人工核对商品事实。</div>
+        </template>
+      </div>
+    </el-drawer>
+  </div>
+</template>
+
+<style scoped lang="scss">
+@use '../../styles/variables' as *;
+.task-page{max-width:1440px;margin:0 auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px}.page-heading h1{font-size:22px;margin:8px 0 6px}.page-heading p{color:$text-secondary;margin:0;font-size:13px}.eyebrow{font-size:12px;color:$brand;font-weight:600}.filter-bar{display:flex;gap:10px;align-items:center;margin-bottom:16px}.filter-bar .el-input{width:280px}.filter-bar .el-select{width:190px}.table-card{background:$surface;border:1px solid $border;border-radius:10px;padding:14px 18px 8px;box-shadow:0 2px 12px rgba(30,40,80,.04)}.pagination{display:flex;justify-content:flex-end;padding:14px 0 6px}.task-link{border:0;padding:0;background:none;color:$brand;font:inherit;font-weight:600}.el-table small{display:block;margin-top:5px;color:$text-muted;font-size:11px}.el-table .el-tag{margin-left:8px}.el-progress{margin-top:8px}.detail-content{min-height:180px}.detail-status{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.detail-status>span{display:flex;align-items:center;gap:6px;color:$text-muted;font-size:12px}.progress-box{background:#f8f8fc;border-radius:8px;padding:16px;margin-bottom:18px}.progress-box p{margin:10px 0 0;font-size:13px;color:$text-secondary}.result-section{border-top:1px solid $border;padding:18px 0}.section-heading{display:flex;align-items:center;justify-content:space-between}.result-section h2{font-size:15px;margin:0 0 14px}.section-heading h2{margin:0}.result-section h3{font-size:17px;line-height:1.5;margin:16px 0 8px}.copy-body{line-height:1.8;color:$text-secondary;white-space:pre-wrap}.hashtags{color:$brand;line-height:1.8}.check-row{display:grid;grid-template-columns:18px 130px 1fr;gap:8px;align-items:start;padding:9px 0;border-top:1px solid #f0f1f4;font-size:13px}.check-row small{color:$text-secondary;line-height:1.5}.passed{color:$success}.failed{color:$danger}.review-note,.detail-empty{padding:12px;border-radius:6px;background:#fff9ed;color:#9d7535;font-size:12px}.detail-empty{margin-bottom:14px;text-align:center}.inline-error,.detail-error{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;margin-bottom:14px;border:1px solid #f5d8d5;border-radius:6px;background:#fff6f5;color:$danger;font-size:13px}@media(max-width:800px){.page-heading{align-items:flex-start;gap:12px;flex-direction:column}.filter-bar{flex-wrap:wrap}.filter-bar .el-input,.filter-bar .el-select{width:100%}.check-row{grid-template-columns:18px 105px 1fr}}
+</style>

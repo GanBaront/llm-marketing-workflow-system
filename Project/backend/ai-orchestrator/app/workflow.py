@@ -116,6 +116,7 @@ def build_workflow(model: ChatModel, executions: list[NodeExecution]):
                 "confirmed_facts": facts,
                 "copy_tone": COPY_TONE_LABELS[request.copy_tone],
                 "requirements": request.requirements,
+                "campaign": request.campaign.model_dump() if request.campaign else None,
             }
         }
 
@@ -124,6 +125,7 @@ def build_workflow(model: ChatModel, executions: list[NodeExecution]):
         system_prompt = (
             "你是营销文案助手。只可将 confirmed_facts 中的内容作为商品事实；"
             "不得推断成分、功效、产地、认证或性能。事实列表为空时，只能围绕商品名称和品牌语气写一般表达。"
+            "campaign 中的活动目标、客群、渠道和主题只用于调整表达方向，不是商品事实或证明材料。"
             "遵循用户要求但不得编造。仅返回 JSON 对象，字段为 copy_title、copy_body、hashtags、fact_ids。"
             "fact_ids 只能引用输入中 confirmed_facts 的 id。"
         )

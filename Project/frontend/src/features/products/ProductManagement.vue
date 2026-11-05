@@ -1,0 +1,109 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import ProductFactsDialog from './ProductFactsDialog.vue'
+import { catalogApi, type Brand, type Product, type ProductInput } from '../../shared/api/catalog'
+
+const items = ref<Product[]>([])
+const brands = ref<Brand[]>([])
+const loading = ref(false)
+const saving = ref(false)
+const keyword = ref('')
+const brandId = ref('')
+const status = ref('ALL')
+const page = ref(1)
+const pageSize = 20
+const total = ref(0)
+const dialogVisible = ref(false)
+const factsVisible = ref(false)
+const editingId = ref<string | null>(null)
+const factsProduct = ref<Product | null>(null)
+const form = reactive<ProductInput>(emptyForm())
+
+function emptyForm(): ProductInput {
+  return { name: '', brandId: null, category: '', imageUrl: '', status: 'ACTIVE', demo: false }
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const result = await catalogApi.listProducts({ keyword: keyword.value || undefined, brandId: brandId.value || undefined, status: status.value, page: page.value, pageSize })
+    items.value = result.items
+    total.value = result.total
+  } catch { ElMessage.error('商品资料加载失败，请检查业务服务后重试') }
+  finally { loading.value = false }
+}
+
+async function loadBrands() {
+  try { brands.value = (await catalogApi.listBrands({ status: 'ALL', page: 1, pageSize: 100 })).items }
+  catch { ElMessage.error('品牌列表加载失败') }
+}
+
+function search() { page.value = 1; void load() }
+function openCreate() { editingId.value = null; Object.assign(form, emptyForm()); dialogVisible.value = true }
+function openEdit(item: Product) {
+  editingId.value = item.id
+  Object.assign(form, { name: item.name, brandId: item.brandId, category: item.category ?? '', imageUrl: item.imageUrl ?? '', status: item.status, demo: item.demo })
+  dialogVisible.value = true
+}
+function openFacts(item: Product) { factsProduct.value = item; factsVisible.value = true }
+
+async function save() {
+  if (!form.name.trim()) return ElMessage.warning('请填写商品名称')
+  saving.value = true
+  try {
+    await catalogApi.saveProduct(editingId.value, { ...form, name: form.name.trim(), brandId: form.brandId || null })
+    ElMessage.success(editingId.value ? '商品资料已更新' : '商品已创建')
+    dialogVisible.value = false
+    await load()
+  } catch { ElMessage.error('保存失败，请检查关联品牌和字段内容') }
+  finally { saving.value = false }
+}
+
+onMounted(() => { void Promise.all([load(), loadBrands()]) })
+</script>
+
+<template>
+  <div class="catalog-page">
+    <header class="page-heading">
+      <div><span class="eyebrow">商品资料库</span><h1>商品管理</h1><p>维护商品档案和可追溯事实；已确认资料会用于文案生成。</p></div>
+      <div class="heading-actions"><router-link to="/brands">品牌管理</router-link><el-button type="primary" @click="openCreate">新建商品</el-button></div>
+    </header>
+
+    <section class="filter-bar">
+      <el-input v-model="keyword" clearable placeholder="搜索商品名称" @keyup.enter="search" />
+      <el-select v-model="brandId" clearable placeholder="全部品牌" @change="search"><el-option v-for="brand in brands" :key="brand.id" :label="brand.name" :value="brand.id" /></el-select>
+      <el-select v-model="status" @change="search"><el-option label="全部状态" value="ALL" /><el-option label="启用" value="ACTIVE" /><el-option label="停用" value="INACTIVE" /></el-select>
+      <el-button @click="search">查询</el-button>
+    </section>
+
+    <section class="table-card" v-loading="loading">
+      <el-table :data="items" row-key="id" empty-text="暂无商品资料，可以创建第一个商品。">
+        <el-table-column label="商品" min-width="220"><template #default="scope"><div class="product-name"><strong>{{ scope.row.name }}</strong><el-tag v-if="scope.row.demo" size="small" type="warning" effect="plain">演示</el-tag></div><small>{{ scope.row.id }}</small></template></el-table-column>
+        <el-table-column prop="brandName" label="品牌" min-width="150" />
+        <el-table-column prop="category" label="分类" min-width="120" />
+        <el-table-column label="已确认事实" width="125"><template #default="scope"><el-button link type="primary" @click="openFacts(scope.row)">{{ scope.row.confirmedFactCount }} 条 · 管理</el-button></template></el-table-column>
+        <el-table-column prop="status" label="状态" width="95"><template #default="scope"><el-tag :type="scope.row.status === 'ACTIVE' ? 'success' : 'info'" effect="light">{{ scope.row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template></el-table-column>
+        <el-table-column label="操作" width="90" fixed="right"><template #default="scope"><el-button link type="primary" @click="openEdit(scope.row)">编辑</el-button></template></el-table-column>
+      </el-table>
+      <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="prev, pager, next" @current-change="load" /></div>
+    </section>
+
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑商品' : '新建商品'" width="620px" destroy-on-close>
+      <el-form label-position="top" class="product-form">
+        <el-form-item label="商品名称" required><el-input v-model="form.name" maxlength="200" show-word-limit placeholder="填写商品名称" /></el-form-item>
+        <div class="form-grid"><el-form-item label="关联品牌"><el-select v-model="form.brandId" clearable placeholder="选择品牌"><el-option v-for="brand in brands.filter(item => item.status === 'ACTIVE')" :key="brand.id" :label="brand.name" :value="brand.id" /></el-select></el-form-item><el-form-item label="商品分类"><el-input v-model="form.category" maxlength="120" placeholder="例如：饮品" /></el-form-item></div>
+        <el-form-item label="主图地址"><el-input v-model="form.imageUrl" maxlength="1000" placeholder="选填，填写可访问的图片 URL" /></el-form-item>
+        <div class="form-grid"><el-form-item label="状态"><el-select v-model="form.status"><el-option label="启用" value="ACTIVE" /><el-option label="停用" value="INACTIVE" /></el-select></el-form-item><el-form-item label="资料标记"><el-checkbox v-model="form.demo">演示商品资料</el-checkbox></el-form-item></div>
+      </el-form>
+      <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存商品</el-button></template>
+    </el-dialog>
+
+    <ProductFactsDialog v-if="factsProduct" v-model="factsVisible" :product-id="factsProduct.id" :product-name="factsProduct.name" />
+  </div>
+</template>
+
+<style scoped lang="scss">
+@use '../../styles/variables' as *;
+.catalog-page{max-width:1440px;margin:0 auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px}.page-heading h1{font-size:22px;margin:8px 0 6px}.page-heading p{color:$text-secondary;margin:0;font-size:13px}.eyebrow{font-size:12px;color:$brand;font-weight:600}.heading-actions{display:flex;align-items:center;gap:18px}.heading-actions>a{font-size:13px;color:$brand;text-decoration:none}.filter-bar{display:flex;gap:10px;align-items:center;margin-bottom:16px}.filter-bar .el-input{width:260px}.filter-bar .el-select{width:170px}.table-card{background:$surface;border:1px solid $border;border-radius:10px;padding:14px 18px 8px;box-shadow:0 2px 12px rgba(30,40,80,.04)}.product-name{display:flex;align-items:center;gap:8px}.product-name small,.el-table small{display:block;color:$text-muted;font-size:11px;margin-top:4px}.pagination{display:flex;justify-content:flex-end;padding:14px 0 6px}.product-form{padding:4px 4px 0}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.product-form .el-select{width:100%}@media(max-width:760px){.page-heading{align-items:flex-start;gap:14px;flex-direction:column}.filter-bar{flex-wrap:wrap}.filter-bar .el-input,.filter-bar .el-select{width:100%}.form-grid{grid-template-columns:1fr;gap:0}}
+</style>

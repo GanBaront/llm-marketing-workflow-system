@@ -3,6 +3,7 @@ package com.marketing.businessapi.generation;
 import com.marketing.businessapi.generation.GenerationModels.AiCopyResponse;
 import com.marketing.businessapi.generation.GenerationModels.GenerationProductContext;
 import com.marketing.businessapi.generation.GenerationModels.CreateTaskRequest;
+import com.marketing.businessapi.generation.GenerationModels.CampaignPromptContext;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,12 +30,13 @@ public class AiOrchestratorClient {
         this.internalToken = internalToken;
     }
 
-    public AiCopyResponse generateCopy(String taskId, GenerationProductContext product, CreateTaskRequest request) {
+    public AiCopyResponse generateCopy(String taskId, GenerationProductContext product,
+            CampaignPromptContext campaign, CreateTaskRequest request) {
         if (internalToken.isBlank()) {
             throw new AiOrchestratorException("AI_SERVICE_NOT_CONFIGURED", "AI 工作流服务尚未配置。");
         }
         AiGenerationRequest payload = new AiGenerationRequest(
-                taskId, product, request.copyTone().name(), request.requirements());
+                taskId, product, campaign, request.copyTone().name(), request.requirements());
         try {
             AiCopyResponse response = client.post()
                     .uri("/internal/v1/generation/copy")
@@ -62,7 +64,7 @@ public class AiOrchestratorClient {
     }
 
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-    public record AiGenerationRequest(String taskId, GenerationProductContext product,
+    public record AiGenerationRequest(String taskId, GenerationProductContext product, CampaignPromptContext campaign,
             String copyTone, String requirements) {
     }
 

@@ -22,6 +22,7 @@ export interface ProductPage {
 
 export interface CreateGenerationTask {
   productId: string
+  campaignId?: string
   mode: GenerationMode
   copyTone: CopyTone
   imageRatio: ImageRatio
@@ -53,6 +54,29 @@ export interface GenerationTask {
   updatedAt: string
 }
 
+export interface GenerationTaskSummary {
+  taskId: string
+  productId: string
+  productName: string
+  productDemo: boolean
+  campaignId: string | null
+  campaignName: string | null
+  mode: GenerationMode
+  status: TaskStatus
+  progress: number
+  stage: string | null
+  errorCode: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GenerationTaskPage {
+  items: GenerationTaskSummary[]
+  page: number
+  pageSize: number
+  total: number
+}
+
 export const generationApi = {
   async listProducts(page = 1, pageSize = 20) {
     const response = await http.get<ProductPage>('/v1/products', { params: { status: 'active', page, pageSize } })
@@ -64,6 +88,10 @@ export const generationApi = {
   },
   async getTask(taskId: string) {
     const response = await http.get<GenerationTask>(`/v1/generation-tasks/${encodeURIComponent(taskId)}`)
+    return response.data
+  },
+  async listTasks(params: { status?: string; productId?: string; keyword?: string; page?: number; pageSize?: number } = {}) {
+    const response = await http.get<GenerationTaskPage>('/v1/generation-tasks', { params })
     return response.data
   },
 }
