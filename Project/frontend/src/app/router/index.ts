@@ -34,6 +34,12 @@ const router = createRouter({
       component: () => import('../../features/campaigns/CampaignManagement.vue'),
       meta: { title: '营销活动', section: '工作空间' },
     },
+    {
+      path: '/reviews',
+      name: 'reviews',
+      component: () => import('../../features/reviews/ReviewManagement.vue'),
+      meta: { title: '审核管理', section: '内容管理' },
+    },
   ],
 })
 
