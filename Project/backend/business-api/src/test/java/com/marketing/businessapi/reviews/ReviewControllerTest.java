@@ -15,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(ReviewController.class)
+@WebMvcTest(value = ReviewController.class, properties = "app.auth.session-enabled=false")
 @Import(ApiExceptionHandler.class)
 class ReviewControllerTest {
     @Autowired MockMvc mvc;

@@ -1,0 +1,36 @@
+package com.marketing.businessapi.dashboard;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/dashboard")
+public class DashboardController {
+    private final JdbcTemplate jdbc;
+    public DashboardController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    public record Summary(long products, long campaigns, long pendingReviews,
+                          Map<String, Long> taskStatuses, List<RecentTask> recentTasks) {}
+    public record RecentTask(String taskId, String productName, String status, int progress,
+                             String campaignName, String createdAt) {}
+
+    @GetMapping
+    public Summary summary() {
+        Long products = jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE status='ACTIVE'", Long.class);
+        Long campaigns = jdbc.queryForObject("SELECT COUNT(*) FROM marketing_campaigns", Long.class);
+        Long pending = jdbc.queryForObject("SELECT COUNT(*) FROM generation_candidates c JOIN generation_tasks t ON t.task_id=c.task_id LEFT JOIN candidate_reviews r ON r.candidate_id=c.candidate_id WHERE t.status='SUCCEEDED' AND COALESCE(r.status,'PENDING')='PENDING'", Long.class);
+        Map<String, Long> statuses = jdbc.query("SELECT status, COUNT(*) total FROM generation_tasks GROUP BY status", rs -> {
+            java.util.Map<String, Long> values = new java.util.LinkedHashMap<>();
+            while (rs.next()) values.put(rs.getString("status"), rs.getLong("total"));
+            for (String state : List.of("QUEUED", "PROCESSING", "SUCCEEDED", "FAILED", "CANCELLED")) values.putIfAbsent(state, 0L);
+            return values;
+        });
+        List<RecentTask> recent = jdbc.query("SELECT t.task_id,p.name,t.status,t.progress,c.name campaign_name,DATE_FORMAT(t.created_at,'%Y-%m-%d %H:%i') created_at FROM generation_tasks t JOIN products p ON p.product_id=t.product_id LEFT JOIN marketing_campaigns c ON c.campaign_id=t.campaign_id ORDER BY t.created_at DESC LIMIT 8", (rs,n) -> new RecentTask(rs.getString("task_id"),rs.getString("name"),rs.getString("status"),rs.getInt("progress"),rs.getString("campaign_name"),rs.getString("created_at")));
+        return new Summary(n(products), n(campaigns), n(pending), statuses, recent);
+    }
+    private static long n(Long value) { return value == null ? 0 : value; }
+}

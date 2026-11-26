@@ -1,12 +1,5 @@
-import { createApp } from 'vue'
+import { createApp, defineAsyncComponent, type Component } from 'vue'
 import { createPinia } from 'pinia'
-import {
-  ElAlert, ElButton, ElCard, ElCheckbox, ElDatePicker, ElDialog, ElDivider,
-  ElDrawer, ElEmpty, ElForm, ElFormItem, ElIcon, ElInput, ElOption,
-  ElPagination, ElProgress, ElSelect, ElSkeleton, ElStep, ElSteps, ElSwitch,
-  ElTable, ElTableColumn, ElTag,
-} from 'element-plus'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/dist/index.css'
 import './styles/index.scss'
 import App from './App.vue'
@@ -14,10 +7,33 @@ import router from './app/router'
 
 const app = createApp(App)
 app.use(createPinia()).use(router)
-;[ElAlert, ElButton, ElCard, ElCheckbox, ElDatePicker, ElDialog, ElDivider,
-  ElDrawer, ElEmpty, ElForm, ElFormItem, ElIcon, ElInput, ElOption,
-  ElPagination, ElProgress, ElSelect, ElSkeleton, ElStep, ElSteps, ElSwitch,
-  ElTable, ElTableColumn, ElTag].forEach((component) => app.component(component.name!, component))
-app.config.globalProperties.$message = ElMessage
-app.config.globalProperties.$msgbox = ElMessageBox
+const elementComponents: Record<string, () => Promise<Component>> = {
+  ElAlert: () => import('element-plus/es/components/alert/index').then((module) => module.default),
+  ElButton: () => import('element-plus/es/components/button/index').then((module) => module.default),
+  ElCard: () => import('element-plus/es/components/card/index').then((module) => module.default),
+  ElCheckbox: () => import('element-plus/es/components/checkbox/index').then((module) => module.default),
+  ElDatePicker: () => import('element-plus/es/components/date-picker/index').then((module) => module.default),
+  ElDialog: () => import('element-plus/es/components/dialog/index').then((module) => module.default),
+  ElDivider: () => import('element-plus/es/components/divider/index').then((module) => module.default),
+  ElDrawer: () => import('element-plus/es/components/drawer/index').then((module) => module.default),
+  ElEmpty: () => import('element-plus/es/components/empty/index').then((module) => module.default),
+  ElForm: () => import('element-plus/es/components/form/index').then((module) => module.default),
+  ElFormItem: () => import('element-plus/es/components/form/index').then((module) => module.ElFormItem),
+  ElIcon: () => import('element-plus/es/components/icon/index').then((module) => module.default),
+  ElInput: () => import('element-plus/es/components/input/index').then((module) => module.default),
+  ElOption: () => import('element-plus/es/components/select/index').then((module) => module.ElOption),
+  ElPagination: () => import('element-plus/es/components/pagination/index').then((module) => module.default),
+  ElProgress: () => import('element-plus/es/components/progress/index').then((module) => module.default),
+  ElSelect: () => import('element-plus/es/components/select/index').then((module) => module.default),
+  ElSkeleton: () => import('element-plus/es/components/skeleton/index').then((module) => module.default),
+  ElStep: () => import('element-plus/es/components/steps/index').then((module) => module.ElStep),
+  ElSteps: () => import('element-plus/es/components/steps/index').then((module) => module.ElSteps),
+  ElSwitch: () => import('element-plus/es/components/switch/index').then((module) => module.default),
+  ElTable: () => import('element-plus/es/components/table/index').then((module) => module.default),
+  ElTableColumn: () => import('element-plus/es/components/table/index').then((module) => module.ElTableColumn),
+  ElTag: () => import('element-plus/es/components/tag/index').then((module) => module.default),
+}
+Object.entries(elementComponents).forEach(([name, loader]) => {
+  app.component(name, defineAsyncComponent(loader))
+})
 app.mount('#app')

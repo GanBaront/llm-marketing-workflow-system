@@ -23,3 +23,5 @@ Thumbs.db
 # Logs and local runtime data
 *.log
 
+# Uploaded marketing assets are local runtime data.
+Project/backend/business-api/storage/

@@ -1,9 +1,14 @@
 server:
   port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: business-api
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/marketing_content_platform?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
     username: ${DB_USERNAME}
@@ -15,8 +20,28 @@ spring:
 
   jackson:
     default-property-inclusion: non_null
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties.mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+    properties.mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
 
 ai-orchestrator:
   base-url: ${AI_ORCHESTRATOR_URL:http://localhost:8000}
   internal-token: ${AI_INTERNAL_TOKEN:}
   http-timeout-seconds: ${AI_HTTP_TIMEOUT_SECONDS:60}
+
+app:
+  storage-dir: ${APP_STORAGE_DIR:./storage}
+  auth:
+    mail-from: ${AUTH_MAIL_FROM:}
+    secure-cookie: ${AUTH_SECURE_COOKIE:true}
+    require-https: ${AUTH_REQUIRE_HTTPS:true}
+    registration-enabled: ${AUTH_REGISTRATION_ENABLED:true}
+    bootstrap-account: ${AUTH_BOOTSTRAP_ACCOUNT:}
+    bootstrap-password: ${AUTH_BOOTSTRAP_PASSWORD:}
+    bootstrap-terms-accepted: ${AUTH_BOOTSTRAP_TERMS_ACCEPTED:false}
+    sms-url: ${AUTH_SMS_URL:}
+    sms-token: ${AUTH_SMS_TOKEN:}

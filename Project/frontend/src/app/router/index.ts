@@ -1,9 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { http } from '../../shared/api/http'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/generation' },
+    { path: '/', redirect: '/dashboard' },
+    { path: '/login', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'login' } },
+    { path: '/register', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'register' } },
+    { path: '/forgot-password', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'forgot' } },
+    { path: '/legal/terms', component: () => import('../../features/auth/LegalDocument.vue'), meta: { public: true } },
+    { path: '/legal/privacy', component: () => import('../../features/auth/LegalDocument.vue'), meta: { public: true } },
+    { path: '/dashboard', name: 'dashboard', component: () => import('../../features/dashboard/Dashboard.vue'), meta: { title: '数据概览', section: '工作空间' } },
     {
       path: '/generation',
       name: 'generation',
@@ -40,7 +47,14 @@ const router = createRouter({
       component: () => import('../../features/reviews/ReviewManagement.vue'),
       meta: { title: '审核管理', section: '内容管理' },
     },
+    { path: '/materials', name: 'materials', component: () => import('../../features/materials/MaterialManagement.vue'), meta: { title: '素材管理', section: '内容管理' } },
   ],
+})
+
+router.beforeEach(async (to) => {
+  if (to.meta.public) return true
+  try { await http.get('/v1/auth/me'); return true }
+  catch { return { path: '/login', query: { redirect: to.fullPath } } }
 })
 
 export default router

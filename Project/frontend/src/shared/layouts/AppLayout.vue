@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
+import { http } from '../api/http'
 import { Bell, ChevronDown, CircleHelp, FileImage, LayoutDashboard, Megaphone, Package, Settings2, ShieldCheck, Sparkles, Store, Workflow } from 'lucide-vue-next'
 
 const route = useRoute()
+const router = useRouter()
+const account = ref('Gan')
+onMounted(async()=>{try{const r=await http.get('/v1/auth/me');account.value=r.data.account}catch{}})
+async function logout(){try{await http.post('/v1/auth/logout')}finally{await router.replace('/login')}}
 const pageTitle = computed(() => String(route.meta.title ?? '工作台'))
 const groups = [
   { label: '工作空间', items: [
@@ -37,7 +43,7 @@ const groups = [
       <div class="sidebar-bottom"><router-link to="/settings" class="nav-link"><Settings2 :size="17" /><span>系统设置</span></router-link><div class="help-card"><div class="help-icon"><CircleHelp :size="16" /></div><div><strong>需要帮助？</strong><small>查看使用指南</small></div><ChevronDown :size="14" /></div><div class="sidebar-foot">© 2026 灵感引擎</div></div>
     </aside>
     <section class="main-column">
-      <header class="topbar"><div class="breadcrumbs"><span>工作空间</span><span class="crumb-sep">/</span><strong>{{ pageTitle }}</strong></div><div class="top-actions"><button class="icon-button" aria-label="通知"><Bell :size="18" /><i /></button><div class="top-divider" /><button class="profile-button"><div class="profile-avatar">G</div><span>Gan</span><ChevronDown :size="14" /></button></div></header>
+      <header class="topbar"><div class="breadcrumbs"><span>工作空间</span><span class="crumb-sep">/</span><strong>{{ pageTitle }}</strong></div><div class="top-actions"><button class="icon-button" aria-label="通知"><Bell :size="18" /><i /></button><div class="top-divider" /><button class="profile-button" @click="logout"><div class="profile-avatar">{{ account.slice(0,1).toUpperCase() }}</div><span>{{ account }} · 退出登录</span></button></div></header>
       <main class="main-content"><router-view /></main>
     </section>
   </div>

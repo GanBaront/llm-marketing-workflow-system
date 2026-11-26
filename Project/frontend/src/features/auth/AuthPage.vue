@@ -1,0 +1,267 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute,useRouter } from 'vue-router'
+import axios from 'axios'
+import { http } from '../../shared/api/http'
+import { ElMessage } from 'element-plus'
+const route = useRoute()
+const router = useRouter()
+const mode = ref(String(route.meta.authMode || 'login'))
+const registrationEnabled = import.meta.env.VITE_AUTH_REGISTRATION_ENABLED !== 'false'
+const account = ref('')
+const password = ref('')
+const confirm = ref('')
+const code = ref('')
+const captchaId = ref('')
+const captcha = ref('')
+const image = ref('')
+const remember = ref(false)
+const terms = ref(false)
+const busy = ref(false)
+const sendingCode = ref(false)
+const secondsUntilResend = ref(0)
+const showPassword = ref(false)
+const accountTouched = ref(false)
+const passwordTouched = ref(false)
+const loginError = ref('')
+let countdownTimer: ReturnType<typeof setInterval> | undefined
+
+watch(() => route.meta.authMode, (value) => {
+  mode.value = String(value || 'login')
+  secondsUntilResend.value = 0
+  code.value = ''
+  password.value = ''
+  confirm.value = ''
+  captcha.value = ''
+  showPassword.value = false
+  accountTouched.value = false
+  passwordTouched.value = false
+  loginError.value = ''
+  if (countdownTimer) clearInterval(countdownTimer)
+  if (mode.value !== 'register' || registrationEnabled) void refreshCaptcha()
+})
+onBeforeUnmount(() => { if (countdownTimer) clearInterval(countdownTimer) })
+
+const validContact = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account.value)
+  || /^\+?[1-9]\d{7,14}$/.test(account.value))
+const validUsername = computed(() => /^[\p{L}\p{N}][\p{L}\p{N}_-]{2,31}$/u.test(account.value)
+  && !/^\+?[1-9]\d{7,14}$/.test(account.value))
+const validAccount = computed(() => mode.value === 'register'
+  ? validUsername.value
+  : mode.value === 'forgot' ? validContact.value : validContact.value || validUsername.value)
+const accountError = computed(() => {
+  const hint = mode.value === 'register' ? '自定义账号需为 3-32 位中文、字母或数字，可包含下划线和连字符；不能直接使用邮箱或手机号'
+    : mode.value === 'forgot' ? '请输入注册时使用的邮箱或手机号' : '请输入有效账号'
+  return !account.value && accountTouched.value
+    ? mode.value === 'register' ? '请输入自定义账号' : '请输入账号'
+    : account.value && !validAccount.value ? hint : ''
+})
+const passwordError = computed(() => mode.value === 'login' && passwordTouched.value && !password.value
+  ? '请输入密码' : '')
+const validPassword = computed(() => password.value.length >= 10
+  && new TextEncoder().encode(password.value).length <= 72
+  && /[a-z]/.test(password.value) && /[A-Z]/.test(password.value)
+  && /\d/.test(password.value) && /[^A-Za-z0-9]/.test(password.value))
+
+async function refreshCaptcha() {
+  captcha.value = ''
+  captchaId.value = ''
+  image.value = ''
+  try {
+    const response = await http.get('/v1/auth/captcha')
+    captchaId.value = response.data.captchaId
+    image.value = response.data.imageData
+  } catch {
+    ElMessage.error('验证码加载失败')
+  }
+}
+
+async function sendCode() {
+  if (sendingCode.value || secondsUntilResend.value > 0) return
+  if (!validContact.value) return ElMessage.warning('请输入有效邮箱或手机号')
+  if (!captchaId.value || !captcha.value) return ElMessage.warning('请填写图形验证码')
+  sendingCode.value = true
+  try {
+    await http.post('/v1/auth/code', {
+      account: account.value,
+      captchaId: captchaId.value,
+      captchaAnswer: captcha.value,
+      purpose: 'RESET',
+    })
+    secondsUntilResend.value = 60
+    if (countdownTimer) clearInterval(countdownTimer)
+    countdownTimer = setInterval(() => {
+      secondsUntilResend.value -= 1
+      if (secondsUntilResend.value <= 0 && countdownTimer) clearInterval(countdownTimer)
+    }, 1000)
+    ElMessage.success('如账号可用，请查看邮箱或短信中的验证码')
+  } catch {
+    ElMessage.error('发送失败，请检查验证码或邮件服务配置')
+  } finally {
+    captcha.value = ''
+    await refreshCaptcha()
+    sendingCode.value = false
+  }
+}
+
+async function submit() {
+  if (busy.value) return
+  if (!validAccount.value) {
+    accountTouched.value = true
+    return ElMessage.warning(accountError.value || '请输入账号')
+  }
+  if (mode.value === 'login' && !password.value) {
+    passwordTouched.value = true
+    return ElMessage.warning('请输入密码')
+  }
+  if (mode.value !== 'login' && (!validPassword.value || password.value !== confirm.value)) {
+    return ElMessage.warning('请检查密码强度及确认密码')
+  }
+  if (mode.value === 'register' && !terms.value) return ElMessage.warning('请先同意用户协议和隐私政策')
+  if ((mode.value === 'login' || mode.value === 'register') && (!captchaId.value || !captcha.value)) {
+    return ElMessage.warning('请填写图形验证码')
+  }
+
+  busy.value = true
+  try {
+    if (mode.value === 'login') {
+      await http.post('/v1/auth/login', {
+        account: account.value,
+        password: password.value,
+        captchaId: captchaId.value,
+        captchaAnswer: captcha.value,
+        rememberMe: remember.value,
+      })
+      const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+      const destination = requested.startsWith('/') && !requested.startsWith('//') ? requested : '/dashboard'
+      await router.replace(destination)
+    } else if (mode.value === 'register') {
+      await http.post('/v1/auth/register', {
+        account: account.value,
+        password: password.value,
+        captchaId: captchaId.value,
+        captchaAnswer: captcha.value,
+        acceptedTerms: terms.value,
+      })
+      ElMessage.success('注册成功，请登录')
+      await router.push('/login')
+    } else {
+      await http.post('/v1/auth/recover', {
+        account: account.value,
+        code: code.value,
+        newPassword: password.value,
+      })
+      ElMessage.success('密码已重置，请登录')
+      await router.push('/login')
+    }
+  } catch (error) {
+    loginError.value = mode.value === 'login' ? '账号或密码错误，或验证码无效' : ''
+    const responseMessage = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string'
+      ? error.response.data.message : ''
+    ElMessage.error(mode.value === 'login' ? '账号或密码错误，或验证码无效'
+      : responseMessage || '操作失败，请检查验证码及输入内容')
+    if (mode.value === 'login' || mode.value === 'register') {
+      captcha.value = ''
+      await refreshCaptcha()
+    }
+  } finally {
+    busy.value = false
+  }
+}
+if (mode.value !== 'register' || registrationEnabled) void refreshCaptcha()
+</script>
+<template>
+  <main class="auth-shell">
+    <section class="auth-brand">
+      <div class="mark">✦</div>
+      <h1>灵感引擎</h1>
+      <p>AI 营销工作台</p>
+      <div class="brand-note">让每一次创作，都更有依据。</div>
+    </section>
+    <section class="auth-panel">
+      <div class="form-head">
+        <span>欢迎使用</span>
+        <h2>{{ mode === 'login' ? '登录账号' : mode === 'register' ? (registrationEnabled ? '创建账号' : '自助注册暂未开放') : '重置密码' }}</h2>
+        <p>{{ mode === 'register' ? '设置自定义账号和密码即可加入工作空间' : mode === 'forgot' ? '使用注册时绑定的邮箱或手机号重置密码；纯自定义账号请联系管理员' : '使用账号和密码安全访问工作空间' }}</p>
+      </div>
+      <div v-if="mode === 'register' && !registrationEnabled" class="registration-closed">
+        当前暂停自助注册。如需开通账号，请联系管理员。
+      </div>
+      <form v-else @submit.prevent="submit">
+        <label>{{ mode === 'register' ? '自定义账号' : mode === 'forgot' ? '注册邮箱 / 手机号' : '账号' }}
+          <input v-model.trim="account" autocomplete="username" :placeholder="mode === 'register' ? '3-32 位中文、字母或数字，不接受邮箱或手机号' : mode === 'forgot' ? '请输入注册时使用的邮箱或手机号' : '请输入账号'" @blur="accountTouched = true" @input="accountTouched = true; loginError = ''">
+          <small v-if="accountError">{{ accountError }}</small>
+        </label>
+        <label v-if="mode === 'forgot'">验证码
+          <div class="code-row">
+            <input v-model="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="请输入验证码">
+            <button type="button" :disabled="sendingCode || secondsUntilResend > 0" @click="sendCode">
+              {{ sendingCode ? '发送中…' : secondsUntilResend > 0 ? `重新获取（${secondsUntilResend}s）` : '获取验证码' }}
+            </button>
+          </div>
+        </label>
+        <label>密码
+          <div class="password-row">
+            <input v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" placeholder="请输入密码" @input="passwordTouched = true; loginError = ''">
+            <button type="button" class="toggle-password" @click="showPassword = !showPassword">{{ showPassword ? '隐藏' : '显示' }}</button>
+          </div>
+          <small v-if="passwordError">{{ passwordError }}</small>
+          <small v-if="loginError">{{ loginError }}</small>
+          <small v-if="mode !== 'login' && password && !validPassword">至少 10 位，包含大小写字母、数字和符号，且不超过 72 字节</small>
+        </label>
+        <label v-if="mode !== 'login'">确认密码
+          <input v-model="confirm" type="password" autocomplete="new-password" placeholder="再次输入密码">
+          <small v-if="confirm && confirm !== password">两次密码不一致</small>
+        </label>
+        <div class="captcha-row">
+          <input v-model="captcha" inputmode="numeric" maxlength="4" aria-label="图形验证码" placeholder="图形验证码" @input="loginError = ''">
+          <img v-if="image" :src="image" alt="图形验证码，点击刷新" title="点击刷新验证码" @click="refreshCaptcha">
+          <button type="button" @click="refreshCaptcha">换一张</button>
+        </div>
+        <label v-if="mode === 'register'" class="terms">
+          <input v-model="terms" type="checkbox">我已阅读并同意
+          <RouterLink to="/legal/terms">用户协议</RouterLink> 和
+          <RouterLink to="/legal/privacy">隐私政策</RouterLink>
+        </label>
+        <label v-if="mode === 'login'" class="remember">
+          <input v-model="remember" type="checkbox">记住我
+          <RouterLink to="/forgot-password">忘记密码？</RouterLink>
+        </label>
+        <button class="submit" type="submit" :disabled="busy">
+          {{ busy ? '请稍候…' : mode === 'login' ? '登录' : mode === 'register' ? '注册' : '重置密码' }}
+        </button>
+      </form>
+      <div v-if="mode === 'login'" class="switch">
+        <template v-if="registrationEnabled">还没有账号？ <RouterLink to="/register">立即注册</RouterLink></template>
+        <span v-else>自助注册暂未开放</span>
+      </div>
+      <div v-else-if="mode === 'register'" class="switch">
+        已有账号？ <RouterLink to="/login">返回登录</RouterLink>
+      </div>
+      <div v-else class="switch">
+        <RouterLink to="/login">返回登录</RouterLink>
+      </div>
+    </section>
+  </main>
+</template>
+<style scoped>
+.auth-shell{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;background:#F5F6FA;color:#202338}
+.auth-brand{background:#F0EEFF;color:#202338;padding:12vh 10vw;display:flex;flex-direction:column;justify-content:center}
+.mark{width:48px;height:48px;display:grid;place-items:center;border-radius:12px;background:#6558F5;color:#fff;font-size:26px}
+.auth-brand h1{font-size:26px;margin:20px 0 4px}.auth-brand p,.brand-note{color:#697386}.brand-note{max-width:36ch;margin-top:48px;line-height:1.8}
+.auth-panel{box-sizing:border-box;width:min(460px,calc(100% - 48px));margin:auto;padding:36px;background:#fff;border:1px solid #E8EAF0;border-radius:10px;box-shadow:0 2px 12px rgba(30,40,80,.04)}
+.form-head span{color:#6558F5;font-size:13px}.form-head h2{font-size:22px;font-weight:600;margin:10px 0}.form-head p{color:#697386;font-size:14px;line-height:1.6;margin:0 0 24px}
+form label{display:block;font-size:14px;font-weight:500;margin:16px 0}
+input:not([type=checkbox]){box-sizing:border-box;width:100%;border:1px solid #E8EAF0;border-radius:6px;padding:11px 12px;margin-top:8px;font:inherit;color:#202338;background:#fff;transition:border-color .15s,box-shadow .15s}
+input:not([type=checkbox]):focus{outline:none;border-color:#6558F5;box-shadow:0 0 0 3px rgba(101,88,245,.12)}
+small{display:block;color:#E05252;font-size:13px;line-height:1.5;margin-top:5px}
+.password-row,.code-row,.captcha-row{display:flex;align-items:center;gap:8px}.password-row input,.code-row input,.captcha-row input{flex:1;min-width:0}
+.toggle-password{margin-left:-56px;border:0;background:transparent;color:#6558F5;cursor:pointer}
+.code-row button,.captcha-row button{border:0;background:none;color:#6558F5;cursor:pointer;white-space:nowrap}.code-row button:disabled{color:#9AA2B1;cursor:default}
+.captcha-row{margin-top:16px}.captcha-row img{width:120px;height:42px;object-fit:cover;border-radius:6px;border:1px solid #E8EAF0;cursor:pointer}
+.remember,.terms{display:flex!important;align-items:center;gap:8px;font-weight:400!important;flex-wrap:wrap}.remember a{margin-left:auto}
+.terms input,.remember input{accent-color:#6558F5}.submit{width:100%;padding:12px;background:#6558F5;color:#fff;border:0;border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;transition:background .15s,box-shadow .15s}.submit:hover{background:#5145D9;box-shadow:0 3px 10px rgba(81,69,217,.18)}.submit:disabled{opacity:.6;cursor:wait}
+.switch{text-align:center;margin-top:20px;color:#697386;font-size:14px}.registration-closed{padding:16px;border:1px solid #E8EAF0;border-radius:8px;background:#F5F6FA;color:#697386;font-size:14px;line-height:1.7}
+a{color:#6558F5;cursor:pointer;text-decoration:none}a:hover{text-decoration:underline}
+@media(max-width:700px){.auth-shell{grid-template-columns:1fr}.auth-brand{display:none}.auth-panel{width:calc(100% - 32px);margin:24px auto;padding:24px}}
+</style>
