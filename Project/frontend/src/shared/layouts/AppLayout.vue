@@ -36,7 +36,7 @@ const groups = [
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand-lockup"><div class="brand-mark"><Sparkles :size="19" /></div><div><strong>灵感引擎</strong><small>AI 营销工作台</small></div></div>
+      <div class="brand-lockup"><div class="brand-mark"><Sparkles :size="19" /></div><div><strong>灵感设计室</strong><small>AI 营销工作台</small></div></div>
       <router-link to="/workspace" class="workspace-switch" aria-label="打开创作工作空间"><div class="workspace-avatar">{{ account.slice(0,1).toUpperCase() }}</div><div class="workspace-copy"><strong>{{ account }} 的工作空间</strong><small>个人版</small></div><ChevronDown class="workspace-arrow" :size="15" /></router-link>
       <nav class="side-nav">
         <div v-for="group in groups" :key="group.label" class="nav-group">
@@ -59,7 +59,7 @@ const groups = [
           </template>
         </div>
       </nav>
-      <div class="sidebar-bottom"><router-link to="/settings" class="nav-link"><Settings2 :size="17" /><span>系统设置</span></router-link><div class="help-card"><div class="help-icon"><CircleHelp :size="16" /></div><div><strong>需要帮助？</strong><small>查看使用指南</small></div><ChevronDown :size="14" /></div><div class="sidebar-foot">© 2026 灵感引擎</div></div>
+      <div class="sidebar-bottom"><router-link to="/settings" class="nav-link"><Settings2 :size="17" /><span>系统设置</span></router-link><div class="help-card"><div class="help-icon"><CircleHelp :size="16" /></div><div><strong>需要帮助？</strong><small>查看使用指南</small></div><ChevronDown :size="14" /></div><div class="sidebar-foot">© 2026 灵感设计室</div></div>
     </aside>
     <section class="main-column">
       <header class="topbar"><div class="breadcrumbs"><span>工作空间</span><span class="crumb-sep">/</span><strong>{{ pageTitle }}</strong></div><div class="top-actions"><button class="icon-button" aria-label="通知"><Bell :size="18" /><i /></button><div class="top-divider" /><button class="profile-button" @click="logout"><div class="profile-avatar">{{ account.slice(0,1).toUpperCase() }}</div><span>{{ account }} · 退出登录</span></button></div></header>

@@ -174,7 +174,7 @@ if (mode.value !== 'register' || registrationEnabled) void refreshCaptcha()
   <main class="auth-shell">
     <section class="auth-brand">
       <div class="mark">✦</div>
-      <h1>灵感引擎</h1>
+      <h1>灵感设计室</h1>
       <p>AI 营销工作台</p>
       <div class="brand-note">让每一次创作，都更有依据。</div>
     </section>
