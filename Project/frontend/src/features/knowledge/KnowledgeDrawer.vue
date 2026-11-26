@@ -1,0 +1,145 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { categoryNames, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
+import type { Action, Category, Detail, Draft, Version } from '../../shared/api/knowledge'
+
+const props = defineProps<{ articleId?: string }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
+const open = ref(true)
+const busy = ref(false)
+const error = ref('')
+const detail = ref<Detail>()
+const id = ref(props.articleId)
+const category = ref<Category>('general')
+const draft = reactive({ title: '', channel: '', body: '' })
+const note = ref('')
+const requestId = crypto.randomUUID()
+const latest = computed(() => detail.value?.versions[0])
+const live = computed(() => detail.value?.versions.find(v => v.version === detail.value?.article.publishedVersion))
+const editable = computed(() => !id.value || (latest.value?.status === 'DRAFT' && latest.value.authorId === detail.value?.viewer.userId))
+const canReview = computed(() => detail.value?.viewer.canReview && latest.value?.status === 'PENDING' &&
+  latest.value.authorId !== detail.value.viewer.userId)
+const canRevise = computed(() => latest.value && ['PUBLISHED', 'RETIRED', 'REJECTED'].includes(latest.value.status))
+const changed = computed(() => draft.title !== latest.value?.title || draft.body !== latest.value?.body ||
+  draft.channel !== (latest.value?.channel ?? ''))
+const valid = computed(() => !!draft.title.trim() && !!draft.body.trim())
+
+function display(data: Detail) {
+  detail.value = data
+  id.value = data.article.id
+  category.value = data.article.category
+  const current = data.versions[0]
+  Object.assign(draft, { title: current.title, channel: current.channel ?? '', body: current.body })
+  note.value = ''
+}
+async function run(operation: () => Promise<Detail>, success?: string) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    display(await operation())
+    if (success) { ElMessage.success(success); emit('changed') }
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally { busy.value = false }
+}
+function reload() {
+  const key = id.value
+  if (key) void run(() => knowledgeApi.get(key))
+}
+function save() {
+  if (!valid.value) return
+  const payload: Draft = { title: draft.title.trim(), channel: draft.channel.trim() || null, body: draft.body.trim() }
+  const key = id.value
+  const version = latest.value
+  if (key && version) void run(() => knowledgeApi.edit(key, version, payload), '草稿已保存')
+  else void run(() => knowledgeApi.create(requestId, category.value, payload), '草稿已创建')
+}
+function revise() {
+  const article = detail.value?.article
+  if (article) void run(() => knowledgeApi.revise(article), '已创建修订草稿')
+}
+const results: Record<Action, string> = {
+  SUBMIT: '已提交审核', APPROVE: '审核已通过', REJECT: '已退回稿件', PUBLISH: '新版本已上线', RETIRE: '线上版本已停用',
+}
+function act(version: Version, action: Action) {
+  const key = id.value
+  if (key) void run(() => knowledgeApi.act(key, version, action, note.value.trim() || undefined), results[action])
+}
+onMounted(reload)
+</script>
+
+<template>
+  <el-drawer v-model="open" :title="id ? '资料详情' : '新建资料'" size="min(600px, 94vw)" @closed="emit('close')">
+    <p v-if="error" class="error" role="alert">{{ error }} <el-button v-if="id" link type="primary" @click="reload">重新加载</el-button></p>
+    <p v-if="id && !detail && busy">正在读取版本…</p>
+    <template v-if="!id || detail">
+      <div v-if="detail && latest" class="summary">
+        <span>{{ categoryNames[detail.article.category] }} · 当前修订 v{{ latest.version }} · {{ statusNames[latest.status] }}</span>
+        <strong>{{ live ? '线上 v' + live.version : '未上线' }}</strong>
+      </div>
+      <el-form v-if="editable" label-position="top" @submit.prevent="save">
+        <el-form-item v-if="!id" label="商品类别"><el-select v-model="category">
+          <el-option v-for="(label, key) in categoryNames" :key="key" :label="label" :value="key" /></el-select></el-form-item>
+        <el-form-item label="标题" required><el-input v-model="draft.title" maxlength="120" /></el-form-item>
+        <el-form-item label="适用渠道"><el-input v-model="draft.channel" maxlength="40" placeholder="留空适用此类别的所有渠道" /></el-form-item>
+        <el-form-item label="编辑指引" required><el-input v-model="draft.body" type="textarea" :rows="7"
+          maxlength="2000" show-word-limit placeholder="按段落填写写作要求和需要核对的内容" /></el-form-item>
+        <el-button type="primary" native-type="submit" :disabled="busy || !valid || (!!id && !changed)">保存草稿</el-button>
+        <el-button v-if="latest" :disabled="busy || changed" @click="act(latest, 'SUBMIT')">提交审核</el-button>
+      </el-form>
+      <div v-else-if="latest">
+        <h2>{{ latest.title }}</h2><small>{{ latest.channel || '所有渠道' }}</small><p class="body">{{ latest.body }}</p>
+        <p v-if="latest.reviewNote">审核意见 · {{ latest.reviewNote }}</p>
+      </div>
+      <div v-if="detail && latest" class="actions">
+        <template v-if="canReview">
+          <label for="review-note">审核意见</label>
+          <el-input id="review-note" v-model="note" maxlength="500" placeholder="退回时请说明原因" />
+          <el-button type="primary" :disabled="busy" @click="act(latest, 'APPROVE')">审核通过</el-button>
+          <el-button :disabled="busy || !note.trim()" @click="act(latest, 'REJECT')">退回修改</el-button>
+        </template>
+        <el-button v-if="detail.viewer.canPublish && latest.status === 'APPROVED'" type="primary" :disabled="busy"
+          @click="act(latest, 'PUBLISH')">发布 v{{ latest.version }}</el-button>
+        <el-button v-if="canRevise" :disabled="busy" @click="revise">创建修订草稿</el-button>
+        <el-button v-if="detail.viewer.canPublish && live" type="danger" plain :disabled="busy"
+          @click="act(live, 'RETIRE')">停用线上 v{{ live.version }}</el-button>
+      </div>
+      <section v-if="detail" class="history">
+        <h2>版本记录</h2>
+        <details v-for="v in detail.versions" :key="v.version" :open="v.version === latest?.version">
+          <summary><b>v{{ v.version }}</b> {{ statusNames[v.status] }} · {{ v.author }}</summary>
+          <dl>
+            <dt>最后更新</dt><dd>{{ displayTime(v.updatedAt) }}</dd>
+            <template v-if="v.submittedAt"><dt>提交</dt><dd>{{ v.author }} · {{ displayTime(v.submittedAt) }}</dd></template>
+            <template v-if="v.reviewedAt"><dt>审核</dt><dd>{{ v.reviewer }} · {{ displayTime(v.reviewedAt) }}<p v-if="v.reviewNote">{{ v.reviewNote }}</p></dd></template>
+            <template v-if="v.publishedAt"><dt>发布</dt><dd>{{ v.publisher }} · {{ displayTime(v.publishedAt) }}</dd></template>
+            <template v-if="v.retiredAt"><dt>停用</dt><dd>{{ v.retiredBy }} · {{ displayTime(v.retiredAt) }}</dd></template>
+          </dl>
+          <template v-if="v.version !== latest?.version"><strong>{{ v.title }}</strong> · {{ v.channel || '所有渠道' }}<p class="body">{{ v.body }}</p></template>
+        </details>
+      </section>
+    </template>
+  </el-drawer>
+</template>
+
+<style scoped lang="scss">
+@use '../../styles/variables' as *;
+.summary { border-left: 3px solid $brand; display: flex; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; background: $brand-soft; margin-bottom: 20px; font-size: 13px; }
+.summary strong { white-space: nowrap; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+small, dt { color: $text-secondary; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.actions .el-button { margin-left: 0; }
+.history { margin-top: 26px; border-top: 1px solid $border; padding-top: 16px; }
+.history details { padding: 12px 0; border-bottom: 1px solid $border; }
+.history summary { cursor: pointer; }
+.history b { margin-right: 8px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 13px; }
+dd { margin: 0; overflow-wrap: anywhere; }
+dd p { margin: 5px 0; }
+.error { color: #a33d36; }
+</style>

@@ -16,13 +16,30 @@ class AiWireContractTest {
     void serializesInternalRequestUsingPythonSnakeCaseFields() throws Exception {
         var fact = new ConfirmedFact("f1", "工艺", "低温萃取");
         var product = new GenerationProductContext("p1", "茶", "饮品", "品牌", null, null, List.of(fact));
-        var request = new AiOrchestratorClient.AiGenerationRequest("gen_1", product, null, "FRESH_NATURAL", "清爽");
+        var request = new AiOrchestratorClient.AiGenerationRequest("gen_1", product, null, "FRESH_NATURAL", "清爽",
+                List.of(new PublishedKnowledge("k1", "general", 2, "编辑资料", null, "核对规格")));
 
         String json = mapper.writeValueAsString(request);
 
+        assertEquals("k1", mapper.readTree(json).at("/published_knowledge/0/article_id").asText());
         assertTrue(json.contains("\"task_id\":\"gen_1\""));
         assertTrue(json.contains("\"brand_name\":\"品牌\""));
         assertTrue(json.contains("\"confirmed_facts\""));
+    }
+
+    @Test
+    void limitsWireBytesByDroppingGuidanceBeforeFacts() throws Exception {
+        var facts = java.util.stream.IntStream.range(0, 42)
+                .mapToObj(i -> new ConfirmedFact("f" + i, "规格", "甲".repeat(2000))).toList();
+        var product = new GenerationProductContext("p", "茶", "食品", "", null, null, facts);
+        var sources = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(i -> new PublishedKnowledge("k" + i, "general", 1, "指引", null, "乙".repeat(1800))).toList();
+        var request = new AiOrchestratorClient.AiGenerationRequest("t", product, null, "WARM", null, sources);
+        var bytes = AiOrchestratorClient.encodeRequest(mapper, request);
+        var body = mapper.readTree(bytes);
+        assertTrue(bytes.length <= 256 * 1024);
+        assertEquals(facts.size(), body.at("/product/confirmed_facts").size());
+        assertTrue(body.get("published_knowledge").size() < sources.size());
     }
 
     @Test
@@ -49,6 +66,7 @@ class AiWireContractTest {
         assertEquals(45.0, snapshot.model().timeoutSeconds());
         var publicJson = mapper.valueToTree(new WorkflowTrace(snapshot, List.of()));
         assertEquals("f1", publicJson.at("/context/citedFactIds/0").textValue());
+        org.junit.jupiter.api.Assertions.assertNull(snapshot.knowledgeSources());
         assertEquals(snapshot, mapper.treeToValue(publicJson.get("context"), WorkflowSnapshot.class));
     }
 }

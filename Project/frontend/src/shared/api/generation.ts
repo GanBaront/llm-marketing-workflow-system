@@ -61,6 +61,7 @@ export interface WorkflowTrace {
     templateVersion: string
     channels: string[]
     selectedFacts: { id: string; name: string; value: string }[]
+    knowledgeSources?: { articleId: string; version: number; chunkIndex: number; title: string; category: string; channel?: string; text: string }[]
     omittedFactCount: number
     citedFactIds: string[]
     model: { name: string | null; temperature: number | null; timeoutSeconds: number | null }

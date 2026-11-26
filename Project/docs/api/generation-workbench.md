@@ -86,6 +86,8 @@
 
 ### 类别工作流记录
 
+新任务的 `workflowTrace.context.knowledgeSources` 记录实际送入提示词的类别指引，每项保存条目 ID、版本、分段序号及原文。历史快照可能缺少此字段。完整字段和选材顺序见[类别知识库](../workflows/category-knowledge.md)。
+
 `workflowTrace.context` 保存运行时的类别 `category`、`templateVersion`、渠道 `channels`、选入的 `selectedFacts`（含 ID、字段名和原值）、`omittedFactCount`、文案实际声明且有效的 `citedFactIds`、`model` 参数及首轮 `rewriteReasons`。`workflowTrace.nodes` 按顺序返回 `nodeKey`、`status`、`durationMs`、`errorCode`。历史任务或尚未得到 AI 响应的任务可返回 `workflowTrace: null`。进入编排后，即使最终失败也可保留快照和已执行的节点。
 
 ## 前端交互约定

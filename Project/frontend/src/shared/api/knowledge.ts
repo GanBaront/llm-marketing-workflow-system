@@ -1,0 +1,52 @@
+import { isAxiosError } from 'axios'
+import { http } from './http'
+
+export const categoryNames = { fresh: '生鲜', digital: '数码', general: '通用' } as const
+export const statusNames = {
+  DRAFT: '草稿', PENDING: '待审核', APPROVED: '待发布', REJECTED: '已退回', PUBLISHED: '已发布', RETIRED: '已停用',
+} as const
+export type Category = keyof typeof categoryNames
+export type Status = keyof typeof statusNames
+export type Action = 'SUBMIT' | 'APPROVE' | 'REJECT' | 'PUBLISH' | 'RETIRE'
+export interface Draft { title: string; channel: string | null; body: string }
+export interface Viewer { userId: string; canReview: boolean; canPublish: boolean }
+export interface Article {
+  id: string; title: string; category: Category; status: Status; demo: boolean
+  latestVersion: number; publishedVersion?: number; updatedAt: string
+}
+export interface Version extends Omit<Draft, 'channel'> {
+  channel?: string | null
+  version: number; revision: number; status: Status; authorId: string; author: string
+  reviewer?: string; reviewNote?: string; publisher?: string; retiredBy?: string
+  submittedAt?: string; reviewedAt?: string; publishedAt?: string; retiredAt?: string; updatedAt: string
+}
+export interface Detail { article: Article; versions: Version[]; viewer: Viewer }
+interface Page { items: Article[]; total: number; viewer: Viewer }
+const base = '/v1/knowledge'
+const path = (id: string) => base + '/' + encodeURIComponent(id)
+export const knowledgeApi = {
+  async list(params: { keyword?: string; category?: Category; status?: Status; page: number; pageSize: number }) {
+    return (await http.get<Page>(base, { params })).data
+  },
+  async get(id: string) { return (await http.get<Detail>(path(id))).data },
+  async create(requestId: string, category: Category, draft: Draft) {
+    return (await http.post<Detail>(base, { requestId, category, draft })).data
+  },
+  async edit(id: string, version: Version, draft: Draft) {
+    return (await http.put<Detail>(path(id) + '/versions/' + version.version, { revision: version.revision, draft })).data
+  },
+  async revise(article: Article) {
+    return (await http.post<Detail>(path(article.id) + '/versions', { expectedVersion: article.latestVersion })).data
+  },
+  async act(id: string, version: Version, action: Action, comment?: string) {
+    return (await http.post<Detail>(path(id) + '/versions/' + version.version + '/actions',
+      { action, revision: version.revision, comment })).data
+  },
+}
+
+export function errorMessage(error: unknown) {
+  return isAxiosError(error) && typeof error.response?.data?.message === 'string'
+    ? error.response.data.message : '请求失败，请检查连接后重试'
+}
+
+export function displayTime(value?: string) { return value?.slice(0, 19).replace('T', ' ') ?? '—' }

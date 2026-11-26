@@ -35,11 +35,31 @@ class CampaignContext(BaseModel):
     theme: str = Field(min_length=1, max_length=500)
 
 
+class KnowledgeReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    article_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+    category: Literal["fresh", "digital", "general"]
+    title: str = Field(min_length=1, max_length=120)
+    channel: str | None = Field(default=None, max_length=40)
+
+
+class PublishedKnowledge(KnowledgeReference):
+    body: str = Field(min_length=1, max_length=2000)
+
+
+class KnowledgeSource(KnowledgeReference):
+    chunk_index: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=280)
+
+
 class CopyGenerationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_id: str = Field(min_length=1, max_length=64)
     product: ProductContext
+    published_knowledge: list[PublishedKnowledge] = Field(default_factory=list, max_length=6)
     campaign: CampaignContext | None = None
     copy_tone: Literal["FRESH_NATURAL", "PLAYFUL", "PROFESSIONAL", "WARM"]
     requirements: str | None = Field(default=None, max_length=200)
@@ -80,6 +100,7 @@ class WorkflowSnapshot(BaseModel):
     template_version: str
     channels: list[str]
     selected_facts: list[ConfirmedFact]
+    knowledge_sources: list[KnowledgeSource] = Field(default_factory=list)
     omitted_fact_count: int
     cited_fact_ids: list[str]
     model: ModelParameters

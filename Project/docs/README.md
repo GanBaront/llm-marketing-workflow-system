@@ -24,6 +24,7 @@
 
 ### 工作流
 
+- [类别知识库与中期演示](workflows/category-knowledge.md)包含成员职责、版本规则、生成选材和本机任务记录。
 - [类别文案工作流与中期演示](workflows/category-copy.md)包含两类商品的资料规则、运行记录和复演步骤。
 
 - `workflows/`：AI 生成、质量检查、审核等业务工作流设计。

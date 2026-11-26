@@ -34,6 +34,9 @@ ai-orchestrator:
   http-timeout-seconds: ${AI_HTTP_TIMEOUT_SECONDS:60}
 
 app:
+  knowledge:
+    reviewer-ids: ${KNOWLEDGE_REVIEWER_IDS:}
+    publisher-ids: ${KNOWLEDGE_PUBLISHER_IDS:}
   storage-dir: ${APP_STORAGE_DIR:./storage}
   auth:
     mail-from: ${AUTH_MAIL_FROM:}

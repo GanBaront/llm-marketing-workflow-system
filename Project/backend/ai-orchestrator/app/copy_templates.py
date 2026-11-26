@@ -2,6 +2,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 
 from .schemas import CopyGenerationRequest
 
@@ -20,14 +21,16 @@ class CopyTemplate:
     instructions: str
 
 
+CATEGORY_ALIASES = json.loads(Path(__file__).with_name("category_aliases.json").read_text(encoding="utf-8"))
+
 FRESH = CopyTemplate(
-    "fresh", "fresh-copy-v1", ("生鲜", "生鲜食品", "生鲜水果", "水果", "果蔬", "新鲜水果", "蔬菜", "海鲜", "鲜肉", "fresh"),
+    "fresh", "fresh-copy-v1", tuple(CATEGORY_ALIASES["fresh"]),
     ("规格", "净含量", "重量", "产地", "产区", "储存", "储藏", "保存", "保质期", "包装", "品种"),
     ("口感", "风味", "食用", "场景", "外观", "颜色"),
     "围绕可核实的食用场景和鲜品属性组织文案。产地、保鲜时间、温度和储存方式都需要对应事实。",
 )
 DIGITAL = CopyTemplate(
-    "digital", "digital-copy-v1", ("数码", "电子数码", "数码电子", "电脑数码", "消费电子", "电子产品", "数码产品", "耳机", "digital"),
+    "digital", "digital-copy-v1", tuple(CATEGORY_ALIASES["digital"]),
     ("型号", "接口", "兼容", "适配", "系统", "规格", "续航", "电池", "容量", "功率", "连接", "协议", "尺寸"),
     ("佩戴", "使用场景", "重量", "设计", "外观", "颜色", "包装"),
     "围绕使用场景解释已确认的规格。保留型号、数值和单位，兼容平台、续航和接口须有对应依据。",

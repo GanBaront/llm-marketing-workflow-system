@@ -5,6 +5,8 @@ import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorE
 import com.marketing.businessapi.generation.repository.GenerationTaskRepository;
 import com.marketing.businessapi.generation.repository.ProductRepository;
 import com.marketing.businessapi.campaign.repository.CampaignRepository;
+import com.marketing.businessapi.knowledge.KnowledgeRetrieval;
+import java.util.List;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -27,14 +29,17 @@ public class GenerationService {
     private final AiOrchestratorClient orchestrator;
     private final CampaignRepository campaigns;
     private final ThreadPoolExecutor executor;
+    private final KnowledgeRetrieval knowledge;
     private final Semaphore taskSlots = new Semaphore(24);
 
     public GenerationService(ProductRepository products, GenerationTaskRepository tasks,
-            AiOrchestratorClient orchestrator, CampaignRepository campaigns, ThreadPoolExecutor generationTaskExecutor) {
+            AiOrchestratorClient orchestrator, CampaignRepository campaigns, KnowledgeRetrieval knowledge,
+            ThreadPoolExecutor generationTaskExecutor) {
         this.products = products;
         this.tasks = tasks;
         this.orchestrator = orchestrator;
         this.campaigns = campaigns;
+        this.knowledge = knowledge;
         this.executor = generationTaskExecutor;
     }
 
@@ -123,7 +128,8 @@ public class GenerationService {
                 }
             }
             tasks.markProcessing(taskId, 35, "正在执行文案生成工作流");
-            AiCopyResponse result = orchestrator.generateCopy(taskId, product, campaign, request);
+            var documents = knowledge.select(product.id(), product.category(), campaign == null ? List.of() : campaign.channels());
+            AiCopyResponse result = orchestrator.generateCopy(taskId, product, campaign, request, documents);
             tasks.completeTask(taskId, result);
         } catch (AiOrchestratorException exception) {
             tasks.failTask(taskId, exception.errorCode(), exception.getMessage());

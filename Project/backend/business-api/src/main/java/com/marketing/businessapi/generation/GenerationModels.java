@@ -40,10 +40,15 @@ public final class GenerationModels {
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record ConfirmedFact(String id, String name, String value) {}
     public record ModelParameters(String name, Double temperature, @JsonAlias("timeout_seconds") Double timeoutSeconds) {}
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    public record PublishedKnowledge(String articleId, String category, int version, String title, String channel, String body) {}
+    public record KnowledgeSource(@JsonAlias("article_id") String articleId, int version,
+            @JsonAlias("chunk_index") int chunkIndex, String title, String category, String channel, String text) {}
     public record WorkflowSnapshot(String category, @JsonAlias("template_version") String templateVersion,
             List<String> channels, @JsonAlias("selected_facts") List<ConfirmedFact> selectedFacts,
             @JsonAlias("omitted_fact_count") int omittedFactCount, @JsonAlias("cited_fact_ids") List<String> citedFactIds,
-            ModelParameters model, @JsonAlias("rewrite_reasons") List<String> rewriteReasons) {}
+            ModelParameters model, @JsonAlias("rewrite_reasons") List<String> rewriteReasons,
+            @JsonAlias("knowledge_sources") List<KnowledgeSource> knowledgeSources) {}
     public record TraceNode(String nodeKey, String status, long durationMs, String errorCode) {}
     public record WorkflowTrace(WorkflowSnapshot context, List<TraceNode> nodes) {}
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)

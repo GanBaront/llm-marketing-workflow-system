@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'
 import { http } from '../api/http'
-import { Bell, ChevronDown, CircleHelp, FileImage, LayoutDashboard, Megaphone, Package, Settings2, ShieldCheck, Sparkles, Store, Workflow } from 'lucide-vue-next'
+import { Bell, BookOpen, ChevronDown, CircleHelp, FileImage, LayoutDashboard, Megaphone, Package, Settings2, ShieldCheck, Sparkles, Store, Workflow } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +21,7 @@ const groups = [
   { label: '内容管理', items: [
     { label: '商品管理', icon: Package, path: '/products' },
     { label: '品牌管理', icon: Store, path: '/brands' },
+    { label: '类别知识库', icon: BookOpen, path: '/knowledge' },
     { label: '素材管理', icon: FileImage, path: '/materials' },
     { label: '审核管理', icon: ShieldCheck, path: '/reviews' },
   ] },

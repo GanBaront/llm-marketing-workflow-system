@@ -47,6 +47,7 @@ const router = createRouter({
       component: () => import('../../features/reviews/ReviewManagement.vue'),
       meta: { title: '审核管理', section: '内容管理' },
     },
+    { path: '/knowledge', name: 'knowledge', component: () => import('../../features/knowledge/KnowledgeManagement.vue'), meta: { title: '类别知识库', section: '内容管理' } },
     { path: '/materials', name: 'materials', component: () => import('../../features/materials/MaterialManagement.vue'), meta: { title: '素材管理', section: '内容管理' } },
   ],
 })

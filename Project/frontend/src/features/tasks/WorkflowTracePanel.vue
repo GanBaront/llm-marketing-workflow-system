@@ -31,6 +31,16 @@ const nodeNames: Record<string, string> = {
       </li>
     </ul>
     <p v-if="snapshot.omittedFactCount">另有 {{ snapshot.omittedFactCount }} 条已确认事实因类别筛选或长度预算未选入。</p>
+    <template v-if="snapshot.knowledgeSources">
+      <h3>本次选入的类别资料</h3>
+      <p v-if="!snapshot.knowledgeSources.length">本次未选入类别资料。</p>
+      <ul v-else class="facts">
+        <li v-for="item in snapshot.knowledgeSources" :key="item.articleId + ':' + item.chunkIndex">
+          <strong>{{ item.title }}</strong> · v{{ item.version }} · 第 {{ item.chunkIndex }} 段
+          <div>{{ item.text }}</div><small>{{ item.articleId }} · {{ item.channel || '所有渠道' }}</small>
+        </li>
+      </ul>
+    </template>
     <h3 v-if="snapshot.rewriteReasons.length">触发改写的原因</h3>
     <ul v-if="snapshot.rewriteReasons.length"><li v-for="reason in snapshot.rewriteReasons" :key="reason">{{ reason }}</li></ul>
     <h3>执行节点</h3>

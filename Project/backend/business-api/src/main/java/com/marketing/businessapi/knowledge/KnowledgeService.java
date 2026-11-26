@@ -1,0 +1,161 @@
+package com.marketing.businessapi.knowledge;
+
+import com.marketing.businessapi.knowledge.KnowledgeModels.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.EnumSet;
+import java.util.Objects;
+
+@Service
+@Transactional
+public class KnowledgeService {
+    private final JdbcTemplate jdbc;
+    private final KnowledgeCatalog catalog;
+    private final KnowledgeAccess access;
+
+    public KnowledgeService(JdbcTemplate jdbc, KnowledgeCatalog catalog, KnowledgeAccess access) {
+        this.jdbc = jdbc;
+        this.catalog = catalog;
+        this.access = access;
+    }
+
+    @Transactional(readOnly=true)
+    public Page list(String user, Category category, Status status, String keyword, int page, int pageSize) {
+        return catalog.list(access.viewer(user), category, status, keyword, page, pageSize);
+    }
+
+    @Transactional(readOnly=true)
+    public Detail detail(String user, String id) { return catalog.detail(id, access.viewer(user)); }
+
+    public Detail create(String user, Create request) {
+        Viewer actor = access.viewer(user);
+        String id = "kb_" + request.requestId();
+        jdbc.update("""
+                INSERT INTO knowledge_articles(article_id,category,created_by) VALUES(?,?,?)
+                ON DUPLICATE KEY UPDATE article_id=knowledge_articles.article_id
+                """, id, request.category().name(), user);
+        var head = catalog.lock(id);
+        require(head.creator().equals(user) && head.category() == request.category(), "创建请求标识已被使用");
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_versions WHERE article_id=?", Integer.class, id) == 0) {
+            Draft draft = request.draft();
+            jdbc.update("""
+                    INSERT INTO knowledge_versions(article_id,version_no,title,channel,body,author_id)
+                    VALUES(?,1,?,?,?,?)
+                    """, id, draft.title().strip(), clean(draft.channel()), draft.body().strip(), user);
+        }
+        return catalog.detail(id, actor);
+    }
+
+    public Detail edit(String user, String id, int version, Edit request) {
+        Viewer actor = access.viewer(user);
+        catalog.lock(id);
+        var current = state(id, version, request.revision());
+        author(actor, current);
+        require(current.status() == Status.DRAFT, "仅草稿可修改");
+        Draft draft = request.draft();
+        jdbc.update("""
+                UPDATE knowledge_versions SET title=?,channel=?,body=?,revision=revision+1
+                WHERE article_id=? AND version_no=?
+                """, draft.title().strip(), clean(draft.channel()), draft.body().strip(), id, version);
+        touch(id);
+        return catalog.detail(id, actor);
+    }
+
+    public Detail revise(String user, String id, NextVersion request) {
+        Viewer actor = access.viewer(user);
+        var head = catalog.lock(id);
+        require(head.latest() == request.expectedVersion(), "版本已更新，请刷新");
+        var latest = state(id, head.latest(), null);
+        require(EnumSet.of(Status.PUBLISHED, Status.RETIRED, Status.REJECTED).contains(latest.status()),
+                "请先处理当前修订");
+        int next = head.latest() + 1;
+        jdbc.update("""
+                INSERT INTO knowledge_versions(article_id,version_no,title,channel,body,author_id)
+                SELECT article_id,?,title,channel,body,? FROM knowledge_versions WHERE article_id=? AND version_no=?
+                """, next, user, id, head.latest());
+        jdbc.update("UPDATE knowledge_articles SET latest_version=? WHERE article_id=?", next, id);
+        return catalog.detail(id, actor);
+    }
+
+    public Detail act(String user, String id, int version, Decision decision) {
+        Viewer actor = access.viewer(user);
+        var head = catalog.lock(id);
+        var current = state(id, version, decision.revision());
+        switch (decision.action()) {
+            case SUBMIT -> {
+                author(actor, current);
+                require(current.status() == Status.DRAFT, "仅草稿可提交");
+                jdbc.update("""
+                        UPDATE knowledge_versions SET status='PENDING',submitted_at=NOW(3),revision=revision+1
+                        WHERE article_id=? AND version_no=?
+                        """, id, version);
+            }
+            case APPROVE, REJECT -> {
+                permit(actor.canReview() && !user.equals(current.author()), "需要其他指定审核人审核此稿");
+                require(current.status() == Status.PENDING, "此版本未处于待审核状态");
+                String note = clean(decision.comment());
+                boolean reject = decision.action() == Action.REJECT;
+                if (reject && note == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写退回原因");
+                jdbc.update("""
+                        UPDATE knowledge_versions SET status=?,reviewer_id=?,review_note=?,reviewed_at=NOW(3),
+                        revision=revision+1 WHERE article_id=? AND version_no=?
+                        """, reject ? "REJECTED" : "APPROVED", user, note, id, version);
+            }
+            case PUBLISH -> {
+                permit(actor.canPublish(), "需要指定发布人发布资料");
+                require(head.latest() == version && current.status() == Status.APPROVED, "仅审核通过的当前修订可发布");
+                if (head.published() != null) retire(id, head.published(), user);
+                jdbc.update("""
+                        UPDATE knowledge_versions SET status='PUBLISHED',publisher_id=?,published_at=NOW(3),
+                        revision=revision+1 WHERE article_id=? AND version_no=?
+                        """, user, id, version);
+                jdbc.update("UPDATE knowledge_articles SET published_version=? WHERE article_id=?", version, id);
+            }
+            case RETIRE -> {
+                permit(actor.canPublish(), "需要指定发布人停用资料");
+                require(Objects.equals(head.published(), version) && current.status() == Status.PUBLISHED, "仅线上版本可停用");
+                retire(id, version, user);
+                jdbc.update("UPDATE knowledge_articles SET published_version=NULL WHERE article_id=?", id);
+            }
+        }
+        touch(id);
+        return catalog.detail(id, actor);
+    }
+
+    private void retire(String id, int version, String user) {
+        jdbc.update("""
+                UPDATE knowledge_versions SET status='RETIRED',retired_by=?,retired_at=NOW(3),revision=revision+1
+                WHERE article_id=? AND version_no=?
+                """, user, id, version);
+    }
+
+    private record State(Status status, String author, int revision) {}
+
+    private State state(String id, int version, Integer revision) {
+        var rows = jdbc.query("SELECT status,author_id,revision FROM knowledge_versions WHERE article_id=? AND version_no=?",
+                (r, n) -> new State(Status.valueOf(r.getString(1)), r.getString(2), r.getInt(3)), id, version);
+        if (rows.isEmpty()) throw KnowledgeCatalog.missing();
+        State result = rows.getFirst();
+        require(revision == null || revision == result.revision(), "资料已被更新，请刷新后重试");
+        return result;
+    }
+
+    private void touch(String id) {
+        jdbc.update("UPDATE knowledge_articles SET updated_at=NOW(3) WHERE article_id=?", id);
+    }
+
+    private static void author(Viewer actor, State current) {
+        permit(actor.userId().equals(current.author()), "仅本稿作者可编辑或提交");
+    }
+
+    private static String clean(String s) { return s == null || s.isBlank() ? null : s.strip(); }
+    private static void require(boolean ok, String reason) {
+        if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT, reason);
+    }
+    private static void permit(boolean ok, String reason) {
+        if (!ok) throw new ResponseStatusException(HttpStatus.FORBIDDEN, reason);
+    }
+}
