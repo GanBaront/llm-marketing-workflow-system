@@ -30,11 +30,5 @@ p { color:#606a7c; line-height:1.65; margin:0 }
 h2 { margin:0; font-size:17px }
 .arrow { margin-left:auto; color:#766bd9 }
 .caption p { font-size:13px; margin-top:8px }
-@media(min-width:1080px) {
-  .tools { grid-template-columns:repeat(6,minmax(0,1fr)) }
-  .tool { grid-column:span 2 }
-  .tool:nth-child(-n+2) { grid-column:span 3 }
-  .tool img { height:155px }
-  .tool:nth-child(-n+2) img { height:195px }
-}
+@media(min-width:1000px) { .tools { grid-template-columns:repeat(3,minmax(0,1fr)) } }
 </style>

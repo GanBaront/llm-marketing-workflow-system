@@ -1,0 +1,5 @@
+U-2-Net portrait and object saliency model, compact general-purpose U2NETP weights.
+Original project: https://github.com/xuebinqin/U-2-Net
+ONNX conversion distributed by rembg: https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+Upstream file checksum (MD5): 8e83ca70e441ab06c318d82300c84806
+See LICENSE.txt for the upstream license.
