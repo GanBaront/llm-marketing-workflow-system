@@ -18,9 +18,9 @@ watch(() => route.path, () => {
 }, { immediate: true })
 const groups = [
   { label: '工作空间', items: [
-    { label: '数据概览', icon: LayoutDashboard, path: '/dashboard' },
-    { label: '营销活动', icon: Megaphone, path: '/campaigns' },
     { label: 'AI 内容生成', icon: Sparkles, path: '/generation' },
+    { label: '营销活动', icon: Megaphone, path: '/campaigns' },
+    { label: '数据概览', icon: LayoutDashboard, path: '/dashboard' },
     { label: '任务中心', icon: Workflow, path: '/tasks' },
   ] },
   { label: '内容管理', items: [
