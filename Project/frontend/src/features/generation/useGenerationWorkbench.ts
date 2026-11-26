@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { AxiosError } from 'axios'
 import { useRoute } from 'vue-router'
-import { generationApi, type CopyTone, type GenerationMode, type GenerationTask, type ImageRatio, type ProductSummary, type TaskStatus } from '../../shared/api/generation'
+import { generationApi, type CopyTone, type GenerationTask, type ProductSummary, type TaskStatus } from '../../shared/api/generation'
 import { campaignApi, type Campaign } from '../../shared/api/campaigns'
 
 const POLL_DELAYS = [1_000, 2_000, 3_000, 5_000]
@@ -20,10 +20,11 @@ export function useGenerationWorkbench() {
   const campaignId = ref(typeof route.query.campaignId === 'string' ? route.query.campaignId : '')
   const campaign = ref<Campaign | null>(null)
   const campaignError = ref('')
-  const mode = ref<GenerationMode>('TEXT_ONLY')
+  const platforms = ref<string[]>(['小红书', '抖音', '电商详情页'])
   const copyTone = ref<CopyTone>('FRESH_NATURAL')
-  const imageRatio = ref<ImageRatio>('PORTRAIT_3_4')
-  const requirements = ref('突出冷萃工艺与清爽口感，适合夏日社交媒体传播')
+  const requirements = ref('')
+  const platformBrief = computed(() => campaign.value || !platforms.value.length ? '' : '按平台分别写一段文案并标出平台名（' + platforms.value.join('、') + '）。')
+  const requirementsLimit = computed(() => 200 - platformBrief.value.length)
   const products = ref<ProductSummary[]>([])
   const selectedProductId = ref('')
   const productLoading = ref(true)
@@ -36,6 +37,7 @@ export function useGenerationWorkbench() {
   const taskError = ref('')
   const activeCandidateIndex = ref(0)
   const pollAttempt = ref(0)
+  let disposed = false
   let pollTimer: number | undefined
 
   const isBusy = computed(() => submitting.value || polling.value)
@@ -82,12 +84,13 @@ export function useGenerationWorkbench() {
   }
 
   async function fetchTask(scheduleNextPoll: boolean) {
-    if (!taskId.value) return
+    if (disposed || !taskId.value) return
     clearPollTimer()
     taskError.value = ''
     polling.value = true
     try {
       const result = await generationApi.getTask(taskId.value)
+      if (disposed) return
       task.value = result
       activeCandidateIndex.value = 0
       if (TERMINAL_STATUSES.includes(result.status)) {
@@ -108,7 +111,8 @@ export function useGenerationWorkbench() {
   }
 
   async function startGeneration() {
-    if (isBusy.value || !selectedProductId.value || campaignError.value) return
+    if (isBusy.value || !selectedProductId.value || campaignError.value ||
+        (!campaign.value && !platforms.value.length) || requirements.value.length > requirementsLimit.value) return
     clearPollTimer()
     submitting.value = true
     taskError.value = ''
@@ -120,10 +124,10 @@ export function useGenerationWorkbench() {
       const created = await generationApi.createTask({
         productId: selectedProductId.value,
         campaignId: campaignId.value || undefined,
-        mode: mode.value,
+        mode: 'TEXT_ONLY',
         copyTone: copyTone.value,
-        imageRatio: imageRatio.value,
-        requirements: requirements.value.trim() || undefined,
+        imageRatio: 'PORTRAIT_3_4',
+        requirements: (platformBrief.value + requirements.value.trim()) || undefined,
       })
       taskId.value = created.taskId
       await fetchTask(true)
@@ -151,10 +155,10 @@ export function useGenerationWorkbench() {
     }
   }
 
-  onBeforeUnmount(clearPollTimer)
+  onBeforeUnmount(() => { disposed = true; clearPollTimer() })
 
   return {
-    mode, copyTone, imageRatio, requirements, products, selectedProductId, campaignId, campaign, campaignError,
+    platforms, requirementsLimit, copyTone, requirements, products, selectedProductId, campaignId, campaign, campaignError,
     productLoading, productError, task, taskId, submitting, polling, taskError,
     activeCandidateIndex, activeCandidate, isBusy, selectedProductIsDemo, taskIsDemo,
     loadProducts, startGeneration, retryTaskQuery, copyActiveCopy,

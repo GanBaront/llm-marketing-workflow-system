@@ -2,11 +2,8 @@
 
 .page-wrap { max-width: 1440px; margin: 0 auto; }
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 21px; }
-.eyebrow { display: flex; align-items: center; gap: 7px; color: $brand; font-size: 12px; font-weight: 550; margin-bottom: 7px; }
-.eyebrow-dot { width: 6px; height: 6px; background: $brand; border-radius: 50%; box-shadow: 0 0 0 3px #6558f51a; }
 h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 .page-heading p { font-size: 13px; color: $text-secondary; margin: 6px 0 0; }
-.page-context { height: 34px; padding: 0 11px; border: 1px solid $border; border-radius: 6px; background: #fff; color: $text-secondary; display: flex; align-items: center; gap: 7px; font-size: 12px; }
 .campaign-banner { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:13px 16px; margin:0 0 16px; border:1px solid #dfdcff; border-radius:8px; background:#faf9ff; }
 .campaign-banner strong { font-size:13px; color:$text-primary; }
 .campaign-banner p { margin:4px 0 0; color:$text-secondary; font-size:12px; line-height:1.5; }
@@ -28,22 +25,11 @@ h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 .product-meta i { margin-left: 8px; padding: 2px 5px; border-radius: 4px; background: #fff8e9; color: #9d7535; font-style: normal; }
 .field-hint { display: flex; align-items: center; gap: 5px; margin-top: 8px; font-size: 12px; color: $success; }
 .field-hint .manage-link { margin-left: auto; color: $brand; text-decoration: none; }
-.mode-tabs { display: flex; background: #f5f6fa; border-radius: 7px; padding: 3px; margin-top: 8px; }
-.mode-tabs button { flex: 1; min-width: 0; height: 34px; border: 0; border-radius: 5px; color: $text-secondary; background: transparent; font-size: 13px; white-space: nowrap; }
-.mode-tabs button.selected { background: #fff; color: $brand; font-weight: 600; box-shadow: 0 1px 4px #20233812; }
-.mode-tabs button:disabled, .ratio-options button:disabled { cursor: not-allowed; opacity: .65; }
-.ratio-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.ratio-options button { height: 52px; border: 1px solid $border; border-radius: 6px; background: #fff; color: $text-secondary; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 7px; }
-.ratio-options button.selected { border-color: $brand; color: $brand; background: #faf9ff; }
-.ratio-shape { display: block; border: 1.5px solid currentColor; border-radius: 2px; width: 13px; height: 13px; }
-.ratio-shape.portrait { width: 10px; height: 15px; }
-.ratio-shape.wide { width: 17px; height: 10px; }
 .optional { font-size: 12px; color: $text-muted; }
 .config-note { display: flex; align-items: center; gap: 7px; color: $brand; background: #f8f7ff; border-radius: 6px; padding: 9px 10px; margin-top: 16px; font-size: 12px; }
 .generate-button { width: 100%; height: 42px; border: 0; border-radius: 6px; background: $brand; color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; margin-top: 13px; }
 .generate-button:hover:not(:disabled) { background: $brand-hover; }
 .generate-button:disabled { opacity: .7; cursor: wait; }
-.privacy-note { text-align: center; font-size: 12px; color: $text-muted; margin: 9px 0 0; }
 .result-panel { padding: 20px 20px 0; display: flex; flex-direction: column; min-height: 600px; }
 .result-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .result-top .panel-heading { min-width: 0; }
@@ -92,13 +78,6 @@ h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 .candidate-switch { display: flex; gap: 5px; }
 .candidate-switch button { min-width: 30px; height: 26px; border: 1px solid $border; border-radius: 5px; background: #fff; color: $text-muted; font-size: 12px; }
 .candidate-switch button.active { color: $brand; border-color: $brand; background: #f8f7ff; }
-.preview-image, .image-unavailable { position: relative; min-height: 210px; border-radius: 8px; overflow: hidden; background: #f5f6fa; }
-.preview-image img { width: 100%; max-height: 360px; object-fit: contain; display: block; }
-.image-unavailable { display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed $border; color: $text-muted; }
-.image-unavailable > div { display: flex; align-items: center; gap: 8px; color: $text-secondary; }
-.image-unavailable strong { font-size: 14px; }
-.image-unavailable p { margin: 8px 14px 0; font-size: 13px; text-align: center; }
-.image-label { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 5px; color: #fff; background: #202338a6; border-radius: 4px; padding: 5px 7px; font-size: 12px; }
 .copy-preview { padding: 16px 2px 10px; }
 .copy-label { display: flex; align-items: center; justify-content: space-between; color: $text-muted; font-size: 12px; }
 .copy-button { border: 0; background: none; color: $brand; display: flex; align-items: center; gap: 5px; font-size: 13px; }
@@ -110,10 +89,6 @@ h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 .quality-item { display: flex; gap: 8px; margin-top: 7px; color: $text-secondary; font-size: 12px; }
 .quality-item > span:first-child { flex: 0 0 auto; color: $danger; }
 .quality-item > span:first-child.passed { color: $success; }
-.result-actions { margin-top: auto; border-top: 1px solid $border; padding: 12px 0; display: flex; align-items: center; gap: 8px; }
-.secondary-action { min-height: 32px; padding: 0 10px; border: 1px solid $border; border-radius: 6px; background: #fff; color: $text-secondary; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
-.secondary-action:hover:not(:disabled) { border-color: #c9c4fc; color: $brand; }
-.secondary-action:disabled { opacity: .6; cursor: not-allowed; }
 .result-footer { min-height: 42px; border-top: 1px solid #f0f1f5; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: $text-muted; font-size: 12px; }
 .result-footer > div { display: flex; align-items: center; gap: 6px; }
 .footer-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: $warning; }
@@ -138,8 +113,6 @@ h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0; }
 }
 @media (max-width: 440px) {
   .page-heading > div:first-child > p { max-width: 245px; line-height: 1.6; }
-  .page-context { font-size: 0; width: 34px; justify-content: center; padding: 0; }
-  .mode-tabs button { font-size: 11px; }
   .empty-steps { gap: 5px; }
   .empty-steps span { font-size: 10px; }
   .result-panel { padding-left: 13px; padding-right: 13px; }

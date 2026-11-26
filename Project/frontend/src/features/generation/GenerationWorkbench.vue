@@ -2,23 +2,19 @@
 import { computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  ArrowRight, Check, Clock3, Copy, Download, Image, Layers2, RefreshCw,
+  ArrowRight, Check, Copy, Layers2, RefreshCw,
   Sparkles, WandSparkles,
 } from 'lucide-vue-next'
 import { useGenerationWorkbench } from './useGenerationWorkbench'
-import type { CopyTone, GenerationMode } from '../../shared/api/generation'
+import type { CopyTone } from '../../shared/api/generation'
+import MaterialInput from '../studio/MaterialInput.vue'
 const {
-  mode, copyTone, requirements, products, selectedProductId,
+  platforms, requirementsLimit, copyTone, requirements, products, selectedProductId,
   campaign, campaignError,
   productLoading, productError, task, taskId, submitting, polling, taskError,
   activeCandidateIndex, activeCandidate, isBusy, taskIsDemo,
   loadProducts, startGeneration, retryTaskQuery, copyActiveCopy,
 } = useGenerationWorkbench()
-const modeOptions: { label: string; value: GenerationMode; available: boolean }[] = [
-  { label: '图文协同（未接入）', value: 'TEXT_AND_IMAGE', available: false },
-  { label: '仅生成文案', value: 'TEXT_ONLY', available: true },
-  { label: '仅生成图片（未接入）', value: 'IMAGE_ONLY', available: false },
-]
 const toneOptions: { label: string; value: CopyTone }[] = [
   { label: '清新自然', value: 'FRESH_NATURAL' },
   { label: '活泼有趣', value: 'PLAYFUL' },
@@ -68,11 +64,9 @@ onMounted(loadProducts)
   <div class="page-wrap">
     <header class="page-heading">
       <div>
-        <div class="eyebrow"><span class="eyebrow-dot" />AI 创作空间</div>
-        <h1>AI 内容生成</h1>
-        <p>配置生成任务，查看后端返回的状态与内容。</p>
+        <h1>营销文案</h1>
+        <p>上传商品物料，选择目标平台，在右侧生成和复制文案。</p>
       </div>
-      <div class="page-context"><Clock3 :size="15" />任务结果即时查询</div>
     </header>
     <div v-if="campaign" class="campaign-banner">
       <div><strong>活动创作：{{ campaign.name }}</strong><p>{{ campaign.objective }} · {{ campaign.channels.join('、') }} · {{ campaign.theme }}</p></div>
@@ -84,19 +78,6 @@ onMounted(loadProducts)
         <div class="panel-heading">
           <div class="heading-icon"><WandSparkles :size="17" /></div>
           <div><h2 id="config-title">创作设置</h2><p>选择商品并描述创作方向</p></div>
-        </div>
-        <div class="field">
-          <label>生成模式</label>
-          <div class="mode-tabs">
-            <button
-              v-for="item in modeOptions"
-              :key="item.value"
-              type="button"
-              :class="{ selected: mode === item.value }"
-              :disabled="isBusy || !item.available"
-              @click="mode = item.value"
-            >{{ item.label }}</button>
-          </div>
         </div>
         <div class="field">
           <div class="label-row"><label for="product-select">关联商品 <b>*</b></label></div>
@@ -117,7 +98,7 @@ onMounted(loadProducts)
             :disabled="isBusy || productLoading || Boolean(campaign)"
             placeholder="请选择商品"
           >
-            <el-option v-for="item in products" :key="item.id" :value="item.id">
+            <el-option v-for="item in products" :key="item.id" :value="item.id" :label="item.name">
               <span>{{ item.name }}</span>
               <span class="product-meta">{{ item.brandName }}<i v-if="item.demo === 'DEMO'">演示</i></span>
             </el-option>
@@ -126,6 +107,17 @@ onMounted(loadProducts)
             <Check :size="12" />仅使用已确认商品事实
             <router-link class="manage-link" to="/products">管理商品资料</router-link>
           </small>
+        </div>
+        <div class="field">
+          <MaterialInput :key="selectedProductId" :product-id="selectedProductId" :campaign-id="campaign?.id" :disabled="!selectedProductId || isBusy || !!campaignError" />
+          <small class="field-hint">物料关联到所选商品。文案取材于已确认的商品事实。</small>
+        </div>
+        <div class="field">
+          <label for="platform-select">目标平台</label>
+          <div v-if="campaign">{{ campaign.channels.join('、') }}</div>
+          <el-select v-else id="platform-select" class="full-width" v-model="platforms" multiple :disabled="isBusy" placeholder="选择目标平台">
+            <el-option v-for="name in ['小红书','抖音','电商详情页','微信公众号','微博']" :key="name" :label="name" :value="name"/>
+          </el-select>
         </div>
         <div class="field">
           <label for="tone-select">文案风格</label>
@@ -140,29 +132,18 @@ onMounted(loadProducts)
             v-model="requirements"
             type="textarea"
             :rows="3"
-            maxlength="200"
+            :maxlength="requirementsLimit"
             show-word-limit
             resize="none"
             :disabled="isBusy"
             placeholder="描述希望呈现的场景或重点"
           />
         </div>
+        <p v-if="requirements.length > requirementsLimit" role="alert">请将补充要求缩短至 {{ requirementsLimit }} 字以内。</p>
         <div class="config-note">
           <Sparkles :size="14" />
           <span>仅使用已确认商品事实生成文案；结果发布前请人工核验</span>
         </div>
-        <button
-          class="generate-button"
-          type="button"
-          :disabled="isBusy || productLoading || products.length === 0 || !selectedProductId || Boolean(campaignError)"
-          @click="handleGenerate"
-        >
-          <el-icon v-if="isBusy" class="is-loading"><RefreshCw :size="16" /></el-icon>
-          <Sparkles v-else :size="16" />
-          {{ submitting ? '正在提交…' : polling ? '正在查询任务…' : task?.status === 'FAILED' ? '重新提交任务' : '开始创作' }}
-          <ArrowRight :size="15" />
-        </button>
-        <p class="privacy-note">生成内容仅供参考，请在发布前确认商品信息</p>
       </section>
       <section class="result-panel panel" aria-labelledby="result-title">
         <div class="result-top">
@@ -172,6 +153,17 @@ onMounted(loadProducts)
           </div>
           <span v-if="taskIsDemo" class="demo-badge"><i />演示商品资料</span>
         </div>
+        <button
+          class="generate-button"
+          type="button"
+          :disabled="isBusy || productLoading || products.length === 0 || !selectedProductId || Boolean(campaignError) || (!campaign && !platforms.length) || requirements.length > requirementsLimit"
+          @click="handleGenerate"
+        >
+          <el-icon v-if="isBusy" class="is-loading"><RefreshCw :size="16" /></el-icon>
+          <Sparkles v-else :size="16" />
+          {{ submitting ? '正在提交…' : polling ? '正在查询任务…' : task?.status === 'SUCCEEDED' ? '重新生成营销文案' : '一键生成营销文案' }}
+          <ArrowRight :size="15" />
+        </button>
         <div v-if="taskError" class="task-error" role="alert">
           <span>{{ taskError }}</span>
           <button v-if="taskId" type="button" :disabled="isBusy" @click="retryTaskQuery">重试查询</button>
@@ -205,17 +197,9 @@ onMounted(loadProducts)
               >{{ String(index + 1).padStart(2, '0') }}</button>
             </div>
           </div>
-          <div v-if="activeCandidate?.imageUrl" class="preview-image">
-            <img :src="activeCandidate.imageUrl" alt="生成的商品图片" />
-            <span class="image-label"><Image :size="12" />接口返回图片</span>
-          </div>
-          <div v-else-if="mode !== 'TEXT_ONLY'" class="image-unavailable">
-            <div><Image :size="22" /><strong>没有图片结果</strong></div>
-            <p>图片生成暂未接入，因此不展示模拟图片。</p>
-          </div>
           <div v-if="activeCandidate" class="copy-preview">
             <div class="copy-label">
-              <span>接口返回文案</span>
+              <span>营销文案</span>
               <button class="copy-button" type="button" @click="handleCopy"><Copy :size="13" />复制</button>
             </div>
             <h3>{{ activeCandidate.copyTitle }}</h3>
@@ -232,25 +216,12 @@ onMounted(loadProducts)
               <span>{{ check.name }}：{{ check.message }}</span>
             </div>
           </div>
-          <div class="result-actions">
-            <button class="secondary-action" type="button" :disabled="isBusy" @click="handleGenerate">
-              <RefreshCw :size="14" />重新生成
-            </button>
-            <a
-              v-if="activeCandidate?.imageUrl"
-              class="secondary-action download-action"
-              :href="activeCandidate.imageUrl"
-              download
-              target="_blank"
-              rel="noreferrer"
-            ><Download :size="14" />下载图片</a>
-          </div>
         </div>
         <div v-else-if="!taskError" class="empty-result">
           <div class="empty-art"><div class="empty-glow" /><div class="empty-card card-back"><span /><i /><b /></div><div class="empty-card card-front"><div class="empty-spark"><Sparkles :size="21" /></div><span /><i /><i /><b /></div></div>
           <h3>{{ resultTitle }}</h3>
           <p>{{ resultDescription }}</p>
-          <div class="empty-steps"><span><i>1</i>选择创作模式</span><b /><span><i>2</i>完善创作要求</span><b /><span><i>3</i>提交生成任务</span></div>
+          <div class="empty-steps"><span><i>1</i>选择商品</span><b /><span><i>2</i>完善创作要求</span><b /><span><i>3</i>提交生成任务</span></div>
         </div>
         <div class="result-footer">
           <div><span class="footer-dot" />生成结果发布前需人工核验</div>

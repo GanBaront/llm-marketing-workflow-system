@@ -1,10 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { studioTools, toolPath } from '../../features/studio/tools'
 import { http } from '../../shared/api/http'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/dashboard' },
+    { path: '/', redirect: '/workspace' },
+    { path: '/workspace', component: () => import('../../features/studio/WorkspaceHome.vue'), meta: { title: '创作工作空间' } },
     { path: '/login', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'login' } },
     { path: '/register', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'register' } },
     { path: '/forgot-password', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'forgot' } },
@@ -12,11 +14,16 @@ const router = createRouter({
     { path: '/legal/privacy', component: () => import('../../features/auth/LegalDocument.vue'), meta: { public: true } },
     { path: '/dashboard', name: 'dashboard', component: () => import('../../features/dashboard/Dashboard.vue'), meta: { title: '数据概览', section: '工作空间' } },
     {
-      path: '/generation',
+      path: '/generation/copy',
+      alias: '/generation',
       name: 'generation',
       component: () => import('../../features/generation/GenerationWorkbench.vue'),
-      meta: { title: 'AI 内容生成', section: 'AI 内容生成' },
+      meta: { title: '营销文案', section: 'AI 内容生成' },
     },
+    ...studioTools.filter(tool => tool.key !== 'copy').map(tool => ({
+      path: toolPath(tool), component: () => import('../../features/studio/ImageWorkbench.vue'),
+      props: { tool }, meta: { title: tool.title, section: 'AI 内容生成' },
+    })),
     {
       path: '/products',
       name: 'products',

@@ -133,7 +133,7 @@ async function submit() {
         rememberMe: remember.value,
       })
       const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-      const destination = requested.startsWith('/') && !requested.startsWith('//') ? requested : '/dashboard'
+      const destination = requested.startsWith('/') && !requested.startsWith('//') ? requested : '/workspace'
       await router.replace(destination)
     } else if (mode.value === 'register') {
       await http.post('/v1/auth/register', {
