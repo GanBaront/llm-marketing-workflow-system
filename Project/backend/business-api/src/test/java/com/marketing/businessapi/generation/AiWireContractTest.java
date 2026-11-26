@@ -33,11 +33,22 @@ class AiWireContractTest {
                  "quality_checks":[{"name":"事实引用检查","passed":true,"message":"通过"}],
                  "executions":[{"node_key":"prepare_context","status":"SUCCEEDED",
                  "started_at":"2026-11-04T10:00:00Z","finished_at":"2026-11-04T10:00:00Z",
-                 "duration_ms":0}],"workflow_version":"copy-v1"}
+                 "duration_ms":0}],"workflow_version":"fresh-copy-v1",
+                 "workflow_trace":{"category":"fresh","template_version":"fresh-copy-v1","channels":["小红书"],
+                   "selected_facts":[{"id":"f1","name":"规格","value":"300克"}],"omitted_fact_count":1,
+                   "cited_fact_ids":["f1"],"model":{"name":"fixture","temperature":0.4,"timeout_seconds":45},
+                   "rewrite_reasons":[]}}
                 """, AiCopyResponse.class);
 
         assertEquals("SUCCEEDED", response.status());
         assertEquals("prepare_context", response.executions().get(0).nodeKey());
         assertEquals(List.of("f1"), response.candidate().factIds());
+        var snapshot = response.workflowTrace();
+        assertEquals("fresh-copy-v1", snapshot.templateVersion());
+        assertEquals("300克", snapshot.selectedFacts().getFirst().value());
+        assertEquals(45.0, snapshot.model().timeoutSeconds());
+        var publicJson = mapper.valueToTree(new WorkflowTrace(snapshot, List.of()));
+        assertEquals("f1", publicJson.at("/context/citedFactIds/0").textValue());
+        assertEquals(snapshot, mapper.treeToValue(publicJson.get("context"), WorkflowSnapshot.class));
     }
 }

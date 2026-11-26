@@ -18,6 +18,7 @@ import java.time.Duration;
 public class AiOrchestratorClient {
     private final RestClient client;
     private final String internalToken;
+    private final int timeoutSeconds;
 
     public AiOrchestratorClient(RestClient.Builder builder,
             @Value("${ai-orchestrator.base-url:http://localhost:8000}") String baseUrl,
@@ -28,6 +29,7 @@ public class AiOrchestratorClient {
         requestFactory.setReadTimeout(Duration.ofSeconds(timeoutSeconds));
         this.client = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
         this.internalToken = internalToken;
+        this.timeoutSeconds = timeoutSeconds;
     }
 
     public AiCopyResponse generateCopy(String taskId, GenerationProductContext product,
@@ -42,6 +44,7 @@ public class AiOrchestratorClient {
                     .uri("/internal/v1/generation/copy")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Internal-Token", internalToken)
+                    .header("X-Workflow-Timeout-Seconds", Integer.toString(timeoutSeconds))
                     .body(payload)
                     .retrieve()
                     .body(AiCopyResponse.class);

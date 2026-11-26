@@ -15,6 +15,9 @@ import com.marketing.businessapi.generation.GenerationModels.TaskListItem;
 import com.marketing.businessapi.generation.GenerationModels.TaskPage;
 import com.marketing.businessapi.generation.GenerationModels.GenerationMode;
 import com.marketing.businessapi.generation.GenerationModels.TaskStatus;
+import com.marketing.businessapi.generation.GenerationModels.TraceNode;
+import com.marketing.businessapi.generation.GenerationModels.WorkflowSnapshot;
+import com.marketing.businessapi.generation.GenerationModels.WorkflowTrace;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -109,16 +112,18 @@ public class GenerationTaskRepository {
     @Transactional
     public void completeTask(String taskId, AiCopyResponse response) {
         boolean succeeded = "SUCCEEDED".equals(response.status()) && response.candidate() != null;
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE generation_tasks
-                SET status = ?, progress = 100, stage = ?, error_code = ?, error_message = ?
-                WHERE task_id = ?
+                SET status = ?, progress = 100, stage = ?, error_code = ?, error_message = ?, workflow_trace = ?
+                WHERE task_id = ? AND status IN ('QUEUED','PROCESSING')
                 """,
                 succeeded ? "SUCCEEDED" : "FAILED",
                 succeeded ? "COMPLETED" : "FAILED",
                 succeeded ? null : response.errorCode(),
                 succeeded ? null : response.errorMessage(),
+                writeSnapshot(response.workflowTrace()),
                 taskId);
+        if (updated == 0) return;
         if (response.executions() != null) {
             for (AiNodeExecution execution : response.executions()) {
                 jdbc.update("""
@@ -167,9 +172,10 @@ public class GenerationTaskRepository {
                 """);
     }
 
+    @Transactional(readOnly = true)
     public TaskResponse findById(String taskId) {
         List<TaskHeader> headers = jdbc.query("""
-                SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at
+                SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at, workflow_trace
                 FROM generation_tasks
                 WHERE task_id = ?
                 """,
@@ -181,7 +187,7 @@ public class GenerationTaskRepository {
                         rs.getString("error_code"),
                         rs.getString("error_message"),
                         fromDatabaseTime(rs.getObject("created_at", LocalDateTime.class)),
-                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class))),
+                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class)), rs.getString("workflow_trace")),
                 taskId);
         if (headers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "生成任务不存在");
@@ -219,7 +225,32 @@ public class GenerationTaskRepository {
                 : new TaskError(header.errorCode(), header.errorMessage());
         return new TaskResponse(
                 header.taskId(), header.status(), header.progress(), header.stage(),
-                result, error, header.createdAt(), header.updatedAt());
+                result, error, header.createdAt(), header.updatedAt(), readTrace(taskId, header.snapshot()));
+    }
+
+    private String writeSnapshot(WorkflowSnapshot snapshot) {
+        if (snapshot == null) return null;
+        try {
+            return objectMapper.writeValueAsString(snapshot);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("无法保存工作流快照", e);
+        }
+    }
+
+    private WorkflowTrace readTrace(String taskId, String json) {
+        if (json == null) return null;
+        WorkflowSnapshot snapshot;
+        try {
+            snapshot = objectMapper.readValue(json, WorkflowSnapshot.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("无法读取工作流快照", e);
+        }
+        List<TraceNode> nodes = jdbc.query("""
+                SELECT node_key, status, duration_ms, error_code FROM generation_node_executions
+                WHERE task_id = ? ORDER BY execution_id
+                """, (rs,n) -> new TraceNode(rs.getString("node_key"), rs.getString("status"),
+                        rs.getLong("duration_ms"), rs.getString("error_code")), taskId);
+        return new WorkflowTrace(snapshot, nodes);
     }
 
     public TaskPage listTasks(TaskStatus status, String productId, String keyword, int page, int pageSize) {
@@ -293,5 +324,6 @@ public class GenerationTaskRepository {
             String errorCode,
             String errorMessage,
             OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {}
+            OffsetDateTime updatedAt,
+            String snapshot) {}
 }

@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import { Check, Clipboard, Clock3, RefreshCw } from 'lucide-vue-next'
 import { catalogApi, type Product } from '../../shared/api/catalog'
 import { generationApi, type GenerationTask, type GenerationTaskSummary, type TaskStatus } from '../../shared/api/generation'
+import WorkflowTracePanel from './WorkflowTracePanel.vue'
 
 const items = ref<GenerationTaskSummary[]>([])
 const products = ref<Product[]>([])
@@ -23,6 +24,7 @@ const selectedTaskId = ref('')
 const taskDetail = ref<GenerationTask | null>(null)
 let listTimer: ReturnType<typeof setInterval> | undefined
 let detailTimer: ReturnType<typeof setInterval> | undefined
+let detailRequest = 0
 
 const statusOptions: { label: string; value: string }[] = [
   { label: '全部状态', value: 'ALL' }, { label: '排队中', value: 'QUEUED' },
@@ -73,6 +75,7 @@ async function loadProducts() {
 function search() { page.value = 1; void load() }
 
 async function openDetail(item: GenerationTaskSummary) {
+  clearInterval(detailTimer)
   selectedTaskId.value = item.taskId
   taskDetail.value = null
   detailError.value = ''
@@ -81,17 +84,21 @@ async function openDetail(item: GenerationTaskSummary) {
 }
 
 async function loadDetail(silent = false) {
-  if (!selectedTaskId.value || detailLoading.value) return
+  if (!selectedTaskId.value || (silent && detailLoading.value)) return
+  const request = ++detailRequest
   detailLoading.value = true
   detailError.value = ''
   try {
-    taskDetail.value = await generationApi.getTask(selectedTaskId.value)
+    const task = await generationApi.getTask(selectedTaskId.value)
+    if (request !== detailRequest) return
+    taskDetail.value = task
     syncDetailTimer()
   } catch {
+    if (request !== detailRequest) return
     detailError.value = '任务详情加载失败，请检查业务服务后重试。'
     if (!silent) ElMessage.error(detailError.value)
   }
-  finally { detailLoading.value = false }
+  finally { if (request === detailRequest) detailLoading.value = false }
 }
 
 function syncDetailTimer() {
@@ -102,6 +109,8 @@ function syncDetailTimer() {
 }
 
 function closeDetail() {
+  detailRequest++
+  detailLoading.value = false
   clearInterval(detailTimer)
   detailTimer = undefined
   selectedTaskId.value = ''
@@ -150,7 +159,7 @@ onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="load" /></div>
     </section>
 
-    <el-drawer v-model="detailVisible" :title="`任务详情 · ${selectedTaskId}`" size="620px" @closed="closeDetail">
+    <el-drawer v-model="detailVisible" :title="`任务详情 · ${selectedTaskId}`" size="min(620px, 100vw)" @closed="closeDetail">
       <div v-loading="detailLoading" class="detail-content">
         <div v-if="detailError" class="detail-error"><span>{{ detailError }}</span><el-button link type="primary" @click="loadDetail()">重试</el-button></div>
         <template v-else-if="taskDetail">
@@ -160,6 +169,7 @@ onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
           <section v-if="detailCandidate" class="result-section"><div class="section-heading"><h2>生成文案</h2><el-button link type="primary" @click="copyResult"><Clipboard :size="14" />复制</el-button></div><h3>{{ detailCandidate.copyTitle }}</h3><p class="copy-body">{{ detailCandidate.copyBody }}</p><div class="hashtags">{{ detailCandidate.hashtags.join('　') }}</div></section>
           <section v-if="taskDetail.result?.qualityChecks.length" class="result-section"><h2>质量检查（辅助提示）</h2><div v-for="check in taskDetail.result.qualityChecks" :key="check.name" class="check-row"><Check :size="15" :class="check.passed ? 'passed' : 'failed'" /><span>{{ check.name }}</span><small>{{ check.message }}</small></div></section>
           <div v-if="taskDetail.status === 'SUCCEEDED' && !detailCandidate" class="detail-empty">任务已完成，但没有可展示的文案候选。</div>
+          <WorkflowTracePanel v-if="taskDetail.workflowTrace" :trace="taskDetail.workflowTrace" />
           <div class="review-note">生成内容仅供参考，正式使用前请人工核对商品事实。</div>
         </template>
       </div>

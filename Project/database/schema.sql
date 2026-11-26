@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS `generation_tasks` (
   `stage` VARCHAR(120) NULL,
   `error_code` VARCHAR(64) NULL,
   `error_message` VARCHAR(1000) NULL,
+  `workflow_trace` JSON NULL COMMENT '本次文案工作流的模板、输入依据、模型配置与改写原因',
   `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3),

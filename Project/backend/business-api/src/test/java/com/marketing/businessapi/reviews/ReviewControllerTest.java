@@ -24,7 +24,7 @@ class ReviewControllerTest {
     @Test void listsPendingCandidateReviews() throws Exception {
         when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
         when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), anyInt(), anyInt()))
-                .thenReturn(java.util.List.of(new ReviewController.ReviewItem("can_1","gen_1","Tea","Title","Body","[]","PENDING",null,java.time.LocalDateTime.now())));
+                .thenReturn(java.util.List.of(new ReviewController.ReviewItem("can_1","gen_1","Tea","Title","Body","[]","PENDING",null,java.time.LocalDateTime.now(),null,null)));
         mvc.perform(get("/api/v1/reviews"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].status").value("PENDING"));
@@ -34,6 +34,22 @@ class ReviewControllerTest {
         mvc.perform(put("/api/v1/reviews/can_1").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PENDING\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test void recordsTheSessionUserForEachDecision() throws Exception {
+        for (String suffix : java.util.List.of("a", "b")) {
+            String userId = "usr_" + suffix;
+            String candidateId = "can_" + suffix;
+            when(jdbc.update(anyString(), eq(candidateId), eq("APPROVED"), eq(userId),
+                    eq("已核对"), eq(candidateId))).thenReturn(1);
+            mvc.perform(put("/api/v1/reviews/{id}", candidateId)
+                            .requestAttr("authenticatedUserId", userId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"APPROVED\",\"comment\":\"已核对\"}"))
+                    .andExpect(status().isOk());
+            verify(jdbc).update(anyString(), eq(candidateId), eq("APPROVED"), eq(userId),
+                    eq("已核对"), eq(candidateId));
+        }
     }
 
     @Test void approvedFilterUsesApprovedStatusForRowsAndCount() throws Exception {

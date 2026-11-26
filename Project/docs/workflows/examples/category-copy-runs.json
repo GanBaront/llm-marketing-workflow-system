@@ -1,0 +1,346 @@
+[
+  {
+    "sample": "fresh",
+    "source": "真实模型",
+    "productId": "prd_demo_fresh_strawberry",
+    "campaignId": "cmp_demo_fresh_copy",
+    "task": {
+      "taskId": "gen_8577fdff1436",
+      "status": "SUCCEEDED",
+      "progress": 100,
+      "stage": "COMPLETED",
+      "result": {
+        "candidates": [
+          {
+            "id": "candidate_b5d06abcbd9c",
+            "copyTitle": "一盒300克，酸甜草莓日常分享",
+            "copyBody": "演示草莓鲜果盒，每盒300克。口感酸甜，适合作为日常水果分享。储存条件为2–8℃冷藏，请按此条件存放。",
+            "hashtags": [
+              "#草莓",
+              "#日常水果",
+              "#鲜果分享",
+              "#冷藏保存"
+            ],
+            "imageUrl": null
+          }
+        ],
+        "qualityChecks": [
+          {
+            "name": "事实引用检查",
+            "passed": true,
+            "message": "引用均来自本次选取的已确认事实。"
+          },
+          {
+            "name": "风险词提示",
+            "passed": true,
+            "message": "未命中基础风险词。"
+          },
+          {
+            "name": "生鲜事实检查",
+            "passed": true,
+            "message": "类别规则检查通过。"
+          }
+        ]
+      },
+      "error": null,
+      "createdAt": "2026-11-26T14:55:36.3+08:00",
+      "updatedAt": "2026-11-26T14:55:43.967+08:00",
+      "workflowTrace": {
+        "context": {
+          "category": "fresh",
+          "templateVersion": "fresh-copy-v1",
+          "channels": [
+            "小红书"
+          ],
+          "selectedFacts": [
+            {
+              "id": "3",
+              "name": "口感",
+              "value": "酸甜"
+            },
+            {
+              "id": "1",
+              "name": "规格",
+              "value": "300克/盒"
+            },
+            {
+              "id": "2",
+              "name": "储存条件",
+              "value": "2–8℃冷藏"
+            }
+          ],
+          "omittedFactCount": 0,
+          "citedFactIds": [
+            "1",
+            "3",
+            "2"
+          ],
+          "model": {
+            "name": "deepseek-flash",
+            "temperature": 0.7,
+            "timeoutSeconds": 45
+          },
+          "rewriteReasons": []
+        },
+        "nodes": [
+          {
+            "nodeKey": "prepare_context",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "generate_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 7345,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "check_fresh_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 1,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "finalize_result",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "sample": "digital",
+    "source": "真实模型",
+    "productId": "prd_demo_digital_earbuds",
+    "campaignId": "cmp_demo_digital_copy",
+    "task": {
+      "taskId": "gen_9e3c0dc7c913",
+      "status": "SUCCEEDED",
+      "progress": 100,
+      "stage": "COMPLETED",
+      "result": {
+        "candidates": [
+          {
+            "id": "candidate_384bf5fa379e",
+            "copyTitle": "D1 入耳式耳机｜USB-C 充电接口",
+            "copyBody": "在电商详情页选购时，可重点关注两项已确认规格：D1 采用入耳式佩戴方式，充电接口为 USB-C。核对型号 D1 与 USB-C 接口信息，便于按自身使用习惯判断。",
+            "hashtags": [
+              "#D1",
+              "#入耳式耳机",
+              "#USB-C",
+              "#耳机选购"
+            ],
+            "imageUrl": null
+          }
+        ],
+        "qualityChecks": [
+          {
+            "name": "事实引用检查",
+            "passed": true,
+            "message": "引用均来自本次选取的已确认事实。"
+          },
+          {
+            "name": "风险词提示",
+            "passed": true,
+            "message": "未命中基础风险词。"
+          },
+          {
+            "name": "数码规格检查",
+            "passed": true,
+            "message": "类别规则检查通过。"
+          }
+        ]
+      },
+      "error": null,
+      "createdAt": "2026-11-26T14:55:36.413+08:00",
+      "updatedAt": "2026-11-26T14:55:45.117+08:00",
+      "workflowTrace": {
+        "context": {
+          "category": "digital",
+          "templateVersion": "digital-copy-v1",
+          "channels": [
+            "电商详情页"
+          ],
+          "selectedFacts": [
+            {
+              "id": "5",
+              "name": "型号",
+              "value": "D1"
+            },
+            {
+              "id": "6",
+              "name": "充电接口",
+              "value": "USB-C"
+            },
+            {
+              "id": "7",
+              "name": "佩戴方式",
+              "value": "入耳式"
+            }
+          ],
+          "omittedFactCount": 0,
+          "citedFactIds": [
+            "5",
+            "6",
+            "7"
+          ],
+          "model": {
+            "name": "deepseek-flash",
+            "temperature": 0.7,
+            "timeoutSeconds": 45
+          },
+          "rewriteReasons": []
+        },
+        "nodes": [
+          {
+            "nodeKey": "prepare_context",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "generate_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 8487,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "check_digital_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "finalize_result",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "sample": "rewrite",
+    "source": "受控测试模型",
+    "productId": "prd_demo_digital_earbuds",
+    "campaignId": "cmp_demo_digital_copy",
+    "firstDraft": "USB-C 充电，续航24小时。",
+    "task": {
+      "taskId": "gen_4a78e8eb2710",
+      "status": "SUCCEEDED",
+      "progress": 100,
+      "stage": "COMPLETED",
+      "result": {
+        "candidates": [
+          {
+            "id": "candidate_b7ed347b8d6d",
+            "copyTitle": "商品推荐",
+            "copyBody": "入手前先核对接口，这款耳机使用 USB-C 充电。",
+            "hashtags": [],
+            "imageUrl": null
+          }
+        ],
+        "qualityChecks": [
+          {
+            "name": "事实引用检查",
+            "passed": true,
+            "message": "引用均来自本次选取的已确认事实。"
+          },
+          {
+            "name": "风险词提示",
+            "passed": true,
+            "message": "未命中基础风险词。"
+          },
+          {
+            "name": "数码规格检查",
+            "passed": true,
+            "message": "类别规则检查通过。"
+          }
+        ]
+      },
+      "error": null,
+      "createdAt": "2026-11-26T14:55:36.456+08:00",
+      "updatedAt": "2026-11-26T14:55:36.678+08:00",
+      "workflowTrace": {
+        "context": {
+          "category": "digital",
+          "templateVersion": "digital-copy-v1",
+          "channels": [
+            "电商详情页"
+          ],
+          "selectedFacts": [
+            {
+              "id": "5",
+              "name": "型号",
+              "value": "D1"
+            },
+            {
+              "id": "6",
+              "name": "充电接口",
+              "value": "USB-C"
+            },
+            {
+              "id": "7",
+              "name": "佩戴方式",
+              "value": "入耳式"
+            }
+          ],
+          "omittedFactCount": 0,
+          "citedFactIds": [
+            "6"
+          ],
+          "model": {
+            "name": "fixture-copy-rewrite",
+            "temperature": 0.2,
+            "timeoutSeconds": 8
+          },
+          "rewriteReasons": [
+            "数值或单位缺少相符的已引用事实。续航描述缺少相符的已确认事实"
+          ]
+        },
+        "nodes": [
+          {
+            "nodeKey": "prepare_context",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "generate_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "check_digital_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "rewrite_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "check_digital_copy",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          },
+          {
+            "nodeKey": "finalize_result",
+            "status": "SUCCEEDED",
+            "durationMs": 0,
+            "errorCode": null
+          }
+        ]
+      }
+    }
+  }
+]

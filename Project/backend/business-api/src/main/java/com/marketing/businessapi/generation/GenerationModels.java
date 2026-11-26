@@ -2,6 +2,8 @@ package com.marketing.businessapi.generation;
 
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -23,7 +25,8 @@ public final class GenerationModels {
     public record Candidate(String id, String copyTitle, String copyBody, List<String> hashtags, String imageUrl) {}
     public record GenerationResult(List<Candidate> candidates, List<QualityCheck> qualityChecks) {}
     public record TaskResponse(String taskId, TaskStatus status, int progress, String stage,
-            GenerationResult result, TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+            GenerationResult result, TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt,
+            @JsonInclude(JsonInclude.Include.ALWAYS) WorkflowTrace workflowTrace) {}
     public record TaskListItem(String taskId, String productId, String productName, boolean productDemo,
             String campaignId, String campaignName,
             GenerationMode mode, TaskStatus status, int progress, String stage, String errorCode,
@@ -36,6 +39,13 @@ public final class GenerationModels {
     public record ApiError(String code, String message, String traceId) {}
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record ConfirmedFact(String id, String name, String value) {}
+    public record ModelParameters(String name, Double temperature, @JsonAlias("timeout_seconds") Double timeoutSeconds) {}
+    public record WorkflowSnapshot(String category, @JsonAlias("template_version") String templateVersion,
+            List<String> channels, @JsonAlias("selected_facts") List<ConfirmedFact> selectedFacts,
+            @JsonAlias("omitted_fact_count") int omittedFactCount, @JsonAlias("cited_fact_ids") List<String> citedFactIds,
+            ModelParameters model, @JsonAlias("rewrite_reasons") List<String> rewriteReasons) {}
+    public record TraceNode(String nodeKey, String status, long durationMs, String errorCode) {}
+    public record WorkflowTrace(WorkflowSnapshot context, List<TraceNode> nodes) {}
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record GenerationProductContext(String id, String name, String category, String brandName,
             String brandPositioning, String brandTone, List<ConfirmedFact> confirmedFacts) {}
@@ -48,5 +58,6 @@ public final class GenerationModels {
     public record AiQualityCheck(String name, boolean passed, String message) {}
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record AiCopyResponse(String status, AiCopyCandidate candidate, List<AiQualityCheck> qualityChecks,
-            List<AiNodeExecution> executions, String errorCode, String errorMessage, String workflowVersion) {}
+            List<AiNodeExecution> executions, String errorCode, String errorMessage, String workflowVersion,
+            WorkflowSnapshot workflowTrace) {}
 }

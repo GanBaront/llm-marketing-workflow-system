@@ -39,6 +39,7 @@ onMounted(load)
       <article v-for="row in rows" v-else :key="row.candidateId" class="review-item">
         <div class="item-meta"><el-tag :type="row.status==='PENDING'?'warning':row.status==='APPROVED'?'success':'danger'">{{ row.status==='PENDING'?'待审核':row.status==='APPROVED'?'已通过':'已驳回' }}</el-tag><span>{{ row.productName }} · 任务 {{ row.taskId }}</span></div>
         <h3>{{ row.title || '（无标题）' }}</h3><p class="body">{{ row.body }}</p><p class="tags">{{ row.hashtags }}</p><p v-if="row.comment" class="comment">审核意见：{{ row.comment }}</p>
+        <p v-if="row.reviewedAt" class="item-meta"><span>审核人 {{ row.reviewer || '未记录' }} · {{ row.reviewedAt.replace('T', ' ').slice(0, 19) }}</span></p>
         <div v-if="row.status==='PENDING'" class="actions"><el-button type="danger" plain @click="decide(row,'REJECTED')"><X :size="15"/>驳回</el-button><el-button type="primary" @click="decide(row,'APPROVED')"><CircleCheck :size="15"/>通过</el-button></div>
       </article>
       <el-pagination v-if="total>20" v-model:current-page="page" :page-size="20" :total="total" layout="prev, pager, next" @current-change="load" />

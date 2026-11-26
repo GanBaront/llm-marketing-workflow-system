@@ -7,25 +7,23 @@ from typing import Any, Protocol, TypedDict
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 
-from .schemas import CopyCandidate, CopyGenerationRequest, NodeExecution, QualityCheck
-
-COPY_TONE_LABELS = {
-    "FRESH_NATURAL": "清新自然",
-    "PLAYFUL": "活泼有趣",
-    "PROFESSIONAL": "专业可信",
-    "WARM": "温暖亲切",
-}
+from .copy_quality import check_candidate
+from .copy_templates import compact_json, prepare_context, select_template
+from .schemas import (CopyCandidate, CopyGenerationRequest, ModelParameters, NodeExecution,
+                      QualityCheck, WorkflowSnapshot)
 
 
 class ChatModel(Protocol):
-    def invoke(self, messages: list[Any]) -> Any: ...
+    def invoke(self, messages: list[Any], **kwargs) -> Any: ...
 
 
 class WorkflowState(TypedDict, total=False):
-    request: dict[str, Any]
-    context: dict[str, Any]
-    candidate: dict[str, Any]
-    quality_checks: list[dict[str, Any]]
+    category: str
+    context: dict
+    candidate: CopyCandidate
+    checks: list[QualityCheck]
+    revised: bool
+    rewrite_reasons: list[str]
 
 
 class WorkflowFailure(Exception):
@@ -40,10 +38,8 @@ def create_chat_model() -> ChatModel:
     model_name = os.getenv("OPENAI_MODEL", "").strip()
     if not api_key or not model_name:
         raise WorkflowFailure("MODEL_NOT_CONFIGURED", "AI 模型尚未配置，请联系管理员。")
-
     from langchain_openai import ChatOpenAI
 
-    base_url = os.getenv("OPENAI_BASE_URL", "").strip() or None
     try:
         timeout = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "45"))
         temperature = float(os.getenv("OPENAI_TEMPERATURE", "0.7"))
@@ -51,14 +47,8 @@ def create_chat_model() -> ChatModel:
         raise WorkflowFailure("MODEL_CONFIGURATION_INVALID", "AI 模型配置无效。") from error
     if not 0 < timeout <= 300 or not 0 <= temperature <= 2:
         raise WorkflowFailure("MODEL_CONFIGURATION_INVALID", "AI 模型配置无效。")
-    return ChatOpenAI(
-        model=model_name,
-        api_key=api_key,
-        base_url=base_url,
-        timeout=timeout,
-        max_retries=0,
-        temperature=temperature,
-    )
+    return ChatOpenAI(model=model_name, api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL") or None,
+                      timeout=timeout, max_retries=0, temperature=temperature)
 
 
 def _response_text(response: Any) -> str:
@@ -70,140 +60,123 @@ def _response_text(response: Any) -> str:
     return ""
 
 
-def build_workflow(model: ChatModel, executions: list[NodeExecution]):
-    allowed_risk_terms = ("治疗", "治愈", "根治", "绝对有效", "百分之百有效")
+def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_model,
+                      timeout_seconds: int | None = None):
+    template = select_template(request.product.category)
+    executions: list[NodeExecution] = []
+    model = None
+    deadline = time.monotonic() + timeout_seconds - 1 if timeout_seconds else None
 
-    def instrument(node_key: str, operation):
-        def run(state: WorkflowState) -> dict[str, Any]:
-            started = datetime.now(UTC)
-            clock_start = time.monotonic()
+    def instrument(key, operation):
+        def run(state):
+            start = datetime.now(UTC)
+            clock = time.monotonic()
+            error_code = None
             try:
-                result = operation(state)
+                return operation(state)
             except Exception as error:
-                executions.append(NodeExecution(
-                    node_key=node_key,
-                    status="FAILED",
-                    started_at=started,
-                    finished_at=datetime.now(UTC),
-                    duration_ms=max(0, round((time.monotonic() - clock_start) * 1000)),
-                    error_code=getattr(error, "code", "WORKFLOW_STEP_FAILED"),
-                ))
+                error_code = getattr(error, "code", "WORKFLOW_STEP_FAILED")
                 raise
-            executions.append(NodeExecution(
-                node_key=node_key,
-                status="SUCCEEDED",
-                started_at=started,
-                finished_at=datetime.now(UTC),
-                duration_ms=max(0, round((time.monotonic() - clock_start) * 1000)),
-            ))
-            return result
+            finally:
+                executions.append(NodeExecution(node_key=key, status="FAILED" if error_code else "SUCCEEDED",
+                                                started_at=start, finished_at=datetime.now(UTC),
+                                                duration_ms=round((time.monotonic() - clock) * 1000),
+                                                error_code=error_code))
         return run
 
-    def prepare_context(state: WorkflowState) -> dict[str, Any]:
-        request = CopyGenerationRequest.model_validate(state["request"])
-        facts = [fact.model_dump() for fact in request.product.confirmed_facts]
-        return {
-            "context": {
-                "task_id": request.task_id,
-                "product": {
-                    "id": request.product.id,
-                    "name": request.product.name,
-                    "category": request.product.category,
-                    "brand_name": request.product.brand_name,
-                    "brand_positioning": request.product.brand_positioning,
-                    "brand_tone": request.product.brand_tone,
-                },
-                "confirmed_facts": facts,
-                "copy_tone": COPY_TONE_LABELS[request.copy_tone],
-                "requirements": request.requirements,
-                "campaign": request.campaign.model_dump() if request.campaign else None,
-            }
-        }
-
-    def generate_copy(state: WorkflowState) -> dict[str, Any]:
-        context = state["context"]
-        system_prompt = (
-            "你是营销文案助手。只可将 confirmed_facts 中的内容作为商品事实；"
-            "不得推断成分、功效、产地、认证或性能。事实列表为空时，只能围绕商品名称和品牌语气写一般表达。"
-            "campaign 中的活动目标、客群、渠道和主题只用于调整表达方向，不是商品事实或证明材料。"
-            "遵循用户要求但不得编造。仅返回 JSON 对象，字段为 copy_title、copy_body、hashtags、fact_ids。"
-            "fact_ids 只能引用输入中 confirmed_facts 的 id。"
-        )
+    def prepare(_state):
         try:
-            response = model.invoke([
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=json.dumps(context, ensure_ascii=False)),
-            ])
+            return {"category": template.key, "context": prepare_context(request, template)}
+        except ValueError as error:
+            raise WorkflowFailure("CONTEXT_TOO_LARGE", "活动资料超过上下文长度，请精简后重试。") from error
+
+    def generate(state, revise=False):
+        nonlocal model
+        if model is None:
+            model = model_factory()
+        system = (
+            "你是营销文案编辑。只把 confirmed_facts 中的内容当作商品事实，"
+            "品牌、活动和用户要求只影响表达。按活动渠道组织卖点；没有已确认资料时仅作一般表达。"
+            "每条事实性表述须能对应所引事实，不能推断成分、产地、功效、认证或性能。"
+            "仅输出 JSON 对象，包含 copy_title、copy_body、hashtags、fact_ids 四个字段。"
+            "fact_ids 使用实际引用的输入 id。输出简洁，不在文案中显示 id。" + template.instructions
+        )
+        payload = state["context"]
+        if revise:
+            previous = state["candidate"]
+            system += "这是唯一一次改写机会。修正 checks 中的问题，保留有依据的表述，返回完整的修订文案。"
+            payload = {"context": payload, "checks": state["rewrite_reasons"],
+                       "previous_copy": {"title": previous.copy_title, "body": previous.copy_body,
+                                         "hashtags": previous.hashtags}}
+            if len(compact_json(payload)) > 12500:
+                payload["previous_copy"] = {"title": previous.copy_title, "body": previous.copy_body[:1200]}
+        options = {}
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining < 1:
+                raise WorkflowFailure("WORKFLOW_TIMEOUT", "本次任务的模型调用时间已用完。")
+            options["timeout"] = min(remaining, getattr(model, "request_timeout", None) or remaining)
+        try:
+            messages = [SystemMessage(content=system), HumanMessage(content=compact_json(payload))]
+            response = model.invoke(messages, **options)
             candidate = CopyCandidate.model_validate(json.loads(_response_text(response)))
-        except WorkflowFailure:
-            raise
         except Exception as error:
             raise WorkflowFailure("MODEL_RESPONSE_INVALID", "模型未返回可用的文案结果，请重试。") from error
-        return {"candidate": candidate.model_dump()}
+        return {"candidate": candidate, "revised": revise}
 
-    def quality_check(state: WorkflowState) -> dict[str, Any]:
-        candidate = CopyCandidate.model_validate(state["candidate"])
-        context = state["context"]
-        confirmed_ids = {fact["id"] for fact in context["confirmed_facts"]}
-        references_valid = set(candidate.fact_ids).issubset(confirmed_ids)
-        full_copy = f"{candidate.copy_title}\n{candidate.copy_body}"
-        risk_terms = [term for term in allowed_risk_terms if term in full_copy]
-        fact_message = (
-            "引用均来自已确认商品事实。" if references_valid
-            else "文案引用了不存在或未确认的商品事实。"
-        )
-        if not context["confirmed_facts"]:
-            fact_message = "没有已确认商品事实；仅生成通用表达，请人工核对。"
-        checks = [
-            QualityCheck(name="事实引用检查", passed=references_valid, message=fact_message),
-            QualityCheck(
-                name="风险词提示",
-                passed=not risk_terms,
-                message="未命中基础风险词。" if not risk_terms else f"发现需人工复核的表达：{'、'.join(risk_terms)}。",
-            ),
-        ]
-        return {"quality_checks": [check.model_dump() for check in checks]}
+    def evaluate(state):
+        checks = check_candidate(state["candidate"], state["category"], state["context"]["confirmed_facts"])
+        result = {"checks": checks}
+        if not state.get("revised"):
+            result["rewrite_reasons"] = [c.message for c in checks if not c.passed]
+        return result
 
-    def finalize_result(_state: WorkflowState) -> dict[str, Any]:
-        return {}
+    def after_check(state):
+        if not state.get("revised") and any(not c.passed for c in state["checks"]):
+            return "rewrite_copy"
+        return "finalize_result"
 
+    quality_nodes = {"fresh": "check_fresh_copy", "digital": "check_digital_copy", "general": "quality_check"}
     graph = StateGraph(WorkflowState)
-    graph.add_node("prepare_context", instrument("prepare_context", prepare_context))
-    graph.add_node("generate_copy", instrument("generate_copy", generate_copy))
-    graph.add_node("quality_check", instrument("quality_check", quality_check))
-    graph.add_node("finalize_result", instrument("finalize_result", finalize_result))
+    graph.add_node("prepare_context", instrument("prepare_context", prepare))
+    graph.add_node("generate_copy", instrument("generate_copy", generate))
+    graph.add_node("rewrite_copy", instrument("rewrite_copy", lambda state: generate(state, revise=True)))
+    graph.add_node("finalize_result", instrument("finalize_result", lambda _: {}))
     graph.add_edge(START, "prepare_context")
     graph.add_edge("prepare_context", "generate_copy")
-    graph.add_edge("generate_copy", "quality_check")
-    graph.add_edge("quality_check", "finalize_result")
+    for node in quality_nodes.values():
+        graph.add_node(node, instrument(node, evaluate))
+        graph.add_conditional_edges(node, after_check, ["rewrite_copy", "finalize_result"])
+    for node in ("generate_copy", "rewrite_copy"):
+        graph.add_conditional_edges(node, lambda state: state["category"], quality_nodes)
     graph.add_edge("finalize_result", END)
-    return graph.compile()
 
-
-def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_model):
-    executions: list[NodeExecution] = []
-    failure: WorkflowFailure | None = None
-    result: dict[str, Any] = {}
+    state: WorkflowState = {"revised": False, "rewrite_reasons": []}
+    failure = None
     try:
-        model = model_factory()
-        workflow = build_workflow(model, executions)
-        result = workflow.invoke({"request": request.model_dump()}, config={"recursion_limit": 8})
+        # Keep the last completed node state even if a later provider call fails.
+        for update in graph.compile().stream(state, config={"recursion_limit": 10}, stream_mode="values"):
+            state = update
+        if any(not check.passed for check in state["checks"]):
+            failure = WorkflowFailure("QUALITY_CHECK_FAILED", "改写后仍未通过质量检查，请核对资料和检查原因。")
     except WorkflowFailure as error:
         failure = error
-    except Exception as error:
+    except Exception:
         failure = WorkflowFailure("WORKFLOW_FAILED", "生成流程暂时失败，请稍后重试。")
-        failure.__cause__ = error
 
-    candidate = CopyCandidate.model_validate(result["candidate"]) if failure is None else None
-    checks = [QualityCheck.model_validate(item) for item in result.get("quality_checks", [])] if failure is None else []
-    failed_check = next((check for check in checks if not check.passed), None)
-    if failed_check:
-        failure = WorkflowFailure("QUALITY_CHECK_FAILED", "文案未通过基础质量检查，请调整要求后重试。")
-    return {
-        "status": "FAILED" if failure else "SUCCEEDED",
-        "candidate": candidate,
-        "quality_checks": checks,
-        "executions": executions,
-        "error_code": failure.code if failure else None,
-        "error_message": failure.user_message if failure else None,
-    }
+    candidate = state.get("candidate")
+    facts = state.get("context", {}).get("confirmed_facts", [])
+    selected_ids = {f["id"] for f in facts}
+    trace = WorkflowSnapshot(
+        category=template.key, template_version=template.version,
+        channels=request.campaign.channels if request.campaign else [], selected_facts=facts,
+        omitted_fact_count=len(request.product.confirmed_facts) - len(facts),
+        cited_fact_ids=list(dict.fromkeys(i for i in candidate.fact_ids if i in selected_ids)) if candidate else [],
+        model=ModelParameters(name=getattr(model, "model_name", None), temperature=getattr(model, "temperature", None),
+                              timeout_seconds=getattr(model, "request_timeout", None)),
+        rewrite_reasons=state.get("rewrite_reasons", []),
+    )
+    return {"status": "FAILED" if failure else "SUCCEEDED", "candidate": candidate,
+            "quality_checks": state.get("checks", []), "executions": executions,
+            "error_code": failure.code if failure else None, "error_message": failure.user_message if failure else None,
+            "workflow_version": template.version, "workflow_trace": trace}

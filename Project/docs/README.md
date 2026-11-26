@@ -24,6 +24,8 @@
 
 ### 工作流
 
+- [类别文案工作流与中期演示](workflows/category-copy.md)包含两类商品的资料规则、运行记录和复演步骤。
+
 - `workflows/`：AI 生成、质量检查、审核等业务工作流设计。
 - [FastAPI AI 编排服务](../backend/ai-orchestrator/README.md)：环境配置、本地启动和测试。
 

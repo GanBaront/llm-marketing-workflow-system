@@ -1,0 +1,81 @@
+import json
+import re
+import unicodedata
+from dataclasses import dataclass
+
+from .schemas import CopyGenerationRequest
+
+CONTEXT_CHAR_BUDGET = 6000
+TONE_LABELS = {"FRESH_NATURAL": "清新自然", "PLAYFUL": "活泼有趣",
+               "PROFESSIONAL": "专业可信", "WARM": "温暖亲切"}
+
+
+@dataclass(frozen=True)
+class CopyTemplate:
+    key: str
+    version: str
+    aliases: tuple[str, ...]
+    detail_fields: tuple[str, ...]
+    social_fields: tuple[str, ...]
+    instructions: str
+
+
+FRESH = CopyTemplate(
+    "fresh", "fresh-copy-v1", ("生鲜", "生鲜食品", "生鲜水果", "水果", "果蔬", "新鲜水果", "蔬菜", "海鲜", "鲜肉", "fresh"),
+    ("规格", "净含量", "重量", "产地", "产区", "储存", "储藏", "保存", "保质期", "包装", "品种"),
+    ("口感", "风味", "食用", "场景", "外观", "颜色"),
+    "围绕可核实的食用场景和鲜品属性组织文案。产地、保鲜时间、温度和储存方式都需要对应事实。",
+)
+DIGITAL = CopyTemplate(
+    "digital", "digital-copy-v1", ("数码", "电子数码", "数码电子", "电脑数码", "消费电子", "电子产品", "数码产品", "耳机", "digital"),
+    ("型号", "接口", "兼容", "适配", "系统", "规格", "续航", "电池", "容量", "功率", "连接", "协议", "尺寸"),
+    ("佩戴", "使用场景", "重量", "设计", "外观", "颜色", "包装"),
+    "围绕使用场景解释已确认的规格。保留型号、数值和单位，兼容平台、续航和接口须有对应依据。",
+)
+GENERAL = CopyTemplate("general", "general-copy-v2", (), (), (), "根据已有商品资料撰写通用文案。")
+
+
+def compact_json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def select_template(category: str | None) -> CopyTemplate:
+    parts = re.split(r"[/／>＞·、|]", unicodedata.normalize("NFKC", category or "").casefold())
+    for part in reversed(parts):
+        for template in (FRESH, DIGITAL):
+            if part.strip() in template.aliases:
+                return template
+    return GENERAL
+
+
+def prepare_context(request: CopyGenerationRequest, template: CopyTemplate) -> dict:
+    product = request.product
+    campaign = request.campaign
+    context = {
+        "product": product.model_dump(exclude={"confirmed_facts"}),
+        "campaign": campaign.model_dump() if campaign else None,
+        "copy_tone": TONE_LABELS[request.copy_tone],
+        "requirements": request.requirements,
+        "confirmed_facts": [],
+    }
+    channels = campaign.channels if campaign else []
+    social = any(c in ("小红书", "抖音", "微博", "微信公众号") for c in channels)
+    detail = "电商详情页" in channels or not social
+    primary, secondary = (template.detail_fields, template.social_fields) if detail else (
+        template.social_fields, template.detail_fields)
+    fields = primary + secondary
+    ranked = []
+    for fact in product.confirmed_facts:
+        rank = next((i for i, field in enumerate(fields) if field in fact.name), len(fields))
+        if template is GENERAL or rank < len(fields):
+            ranked.append((rank, fact))
+    used = len(compact_json(context))
+    if used > CONTEXT_CHAR_BUDGET:
+        raise ValueError("活动资料超过上下文预算")
+    for _, fact in sorted(ranked, key=lambda pair: pair[0]):
+        item = fact.model_dump()
+        size = len(compact_json(item)) + int(bool(context["confirmed_facts"]))
+        if used + size <= CONTEXT_CHAR_BUDGET:
+            context["confirmed_facts"].append(item)
+            used += size
+    return context

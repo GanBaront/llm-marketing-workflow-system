@@ -69,6 +69,23 @@ class NodeExecution(BaseModel):
     error_code: str | None = None
 
 
+class ModelParameters(BaseModel):
+    name: str | None = None
+    temperature: float | None = None
+    timeout_seconds: float | None = None
+
+
+class WorkflowSnapshot(BaseModel):
+    category: Literal["fresh", "digital", "general"]
+    template_version: str
+    channels: list[str]
+    selected_facts: list[ConfirmedFact]
+    omitted_fact_count: int
+    cited_fact_ids: list[str]
+    model: ModelParameters
+    rewrite_reasons: list[str]
+
+
 class CopyGenerationResponse(BaseModel):
     status: Literal["SUCCEEDED", "FAILED"]
     candidate: CopyCandidate | None = None
@@ -77,3 +94,4 @@ class CopyGenerationResponse(BaseModel):
     error_code: str | None = None
     error_message: str | None = None
     workflow_version: str = "copy-v1"
+    workflow_trace: WorkflowSnapshot | None = None

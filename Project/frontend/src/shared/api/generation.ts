@@ -52,6 +52,21 @@ export interface GenerationTask {
   error: { errorCode: string; message: string } | null
   createdAt: string
   updatedAt: string
+  workflowTrace: WorkflowTrace | null
+}
+
+export interface WorkflowTrace {
+  context: {
+    category: 'fresh' | 'digital' | 'general'
+    templateVersion: string
+    channels: string[]
+    selectedFacts: { id: string; name: string; value: string }[]
+    omittedFactCount: number
+    citedFactIds: string[]
+    model: { name: string | null; temperature: number | null; timeoutSeconds: number | null }
+    rewriteReasons: string[]
+  }
+  nodes: { nodeKey: string; status: string; durationMs: number; errorCode: string | null }[]
 }
 
 export interface GenerationTaskSummary {

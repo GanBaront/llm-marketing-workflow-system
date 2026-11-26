@@ -48,7 +48,7 @@ class GenerationServiceTest {
         when(products.findGenerationContext("p1")).thenReturn(product);
         AiCopyResponse result = new AiCopyResponse("SUCCEEDED",
                 new AiCopyCandidate("清爽茶", "低温萃取，口感清新。", List.of("清爽"), List.of("f1")),
-                List.of(new AiQualityCheck("事实引用检查", true, "通过")), List.of(), null, null, "copy-v1");
+                List.of(new AiQualityCheck("事实引用检查", true, "通过")), List.of(), null, null, "copy-v1", null);
         when(orchestrator.generateCopy(any(), eq(product), any(), any())).thenReturn(result);
 
         CreateTaskResponse created = service.createTask(new CreateTaskRequest(

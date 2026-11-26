@@ -39,6 +39,7 @@ def health() -> dict[str, str]:
     response_model=CopyGenerationResponse,
     dependencies=[Depends(require_internal_token)],
 )
-async def generate_copy(request: CopyGenerationRequest) -> CopyGenerationResponse:
-    result = await run_in_threadpool(run_copy_workflow, request)
+async def generate_copy(request: CopyGenerationRequest,
+                        x_workflow_timeout_seconds: int | None = Header(default=None, gt=0)) -> CopyGenerationResponse:
+    result = await run_in_threadpool(run_copy_workflow, request, timeout_seconds=x_workflow_timeout_seconds)
     return CopyGenerationResponse(**result)

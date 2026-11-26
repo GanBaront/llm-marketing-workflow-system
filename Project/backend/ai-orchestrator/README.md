@@ -29,4 +29,6 @@ python -m app
 
 `GET /health` checks process liveness. `POST /internal/v1/generation/copy` requires `X-Internal-Token` and accepts only the product context selected by Spring Boot. It returns a structured workflow result and node execution summaries. Missing model credentials produce a sanitized task failure; the service never returns fabricated copy as a real model result.
 
+The copy graph routes fresh goods and consumer electronics to category-specific checks. Other categories use the general template. A failed quality check can trigger one revision. When Spring Boot supplies `X-Workflow-Timeout-Seconds`, the first call and the revision share that time budget. The service returns a structured `workflow_trace` for persistence alongside the ordered node executions. See the [category workflow and demo records](../../docs/workflows/category-copy.md).
+
 Install development test dependencies with `python -m pip install -r requirements-dev.txt`; run tests from this directory with `python -m unittest discover -s tests`.

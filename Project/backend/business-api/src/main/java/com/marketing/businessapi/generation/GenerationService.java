@@ -63,7 +63,7 @@ public class GenerationService {
 
         String id = "gen_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         OffsetDateTime now = OffsetDateTime.now(APP_ZONE);
-        TaskResponse queued = new TaskResponse(id, TaskStatus.QUEUED, 0, "QUEUED", null, null, now, now);
+        TaskResponse queued = new TaskResponse(id, TaskStatus.QUEUED, 0, "QUEUED", null, null, now, now, null);
         boolean submitted = false;
         try {
             tasks.save(queued, request.productId(), clean(request.campaignId()), request.mode().name(), request.copyTone().name(),

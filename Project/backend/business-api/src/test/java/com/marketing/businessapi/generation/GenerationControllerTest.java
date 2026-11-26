@@ -35,7 +35,7 @@ class GenerationControllerTest {
         OffsetDateTime createdAt = OffsetDateTime.parse("2026-11-04T10:00:00+08:00");
         when(service.createTask(any())).thenReturn(new CreateTaskResponse("gen_123", TaskStatus.QUEUED, createdAt));
         when(service.getTask("gen_123")).thenReturn(new TaskResponse(
-                "gen_123", TaskStatus.PROCESSING, 35, "正在执行文案生成工作流", null, null, createdAt, createdAt));
+                "gen_123", TaskStatus.PROCESSING, 35, "正在执行文案生成工作流", null, null, createdAt, createdAt, null));
 
         mockMvc.perform(post("/api/v1/generation-tasks")
                         .contentType(MediaType.APPLICATION_JSON)
