@@ -36,10 +36,10 @@ const comparison: Record<StudioTool['key'], [string, string]> = {
   </section>
 </template>
 <style scoped>
-.studio-home { max-width:1280px; margin:auto }
+.studio-home { container:workspace / inline-size; max-width:2500px; margin:auto }
 h1 { font-size:clamp(24px,3vw,34px); margin:4px 0 6px; letter-spacing:-.03em }
 p { color:#606a7c; line-height:1.65; margin:0 }
-.tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:20px; margin-top:24px }
+.tools { display:grid; grid-template-columns:repeat(var(--columns, 1), minmax(0,1fr)); gap:20px; margin-top:24px }
 .tool { color:inherit; text-decoration:none; background:#fff; border:1px solid #dfe3ec; border-radius:14px; overflow:hidden; transition:border-color .18s,box-shadow .18s }
 .tool:hover,.tool:focus-visible { border-color:#8278ee; box-shadow:0 4px 15px #29305413 }
 .comparison { position:relative; container-type:inline-size; aspect-ratio:2.3; overflow:hidden }
@@ -55,5 +55,8 @@ p { color:#606a7c; line-height:1.65; margin:0 }
 h2 { margin:0; font-size:17px }
 .arrow { margin-left:auto; color:#766bd9 }
 .caption p { font-size:13px; margin-top:8px }
-@media(min-width:1000px) { .tools { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+/* Six tools fill every row at each supported column count. */
+@container workspace (min-width:620px) { .tools { --columns:2 } }
+@container workspace (min-width:1000px) { .tools { --columns:3 } }
+@container workspace (min-width:2020px) { .tools { --columns:6 } }
 </style>
