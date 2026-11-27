@@ -17,7 +17,7 @@ const nodeNames: Record<string, string> = {
     <h2>工作流记录</h2>
     <dl class="settings">
       <dt>类别分支</dt><dd>{{ categories[snapshot.category] }} · {{ snapshot.templateVersion }}</dd>
-      <dt v-if="snapshot.channels.length">活动渠道</dt><dd v-if="snapshot.channels.length">{{ snapshot.channels.join('、') }}</dd>
+      <dt v-if="snapshot.channels.length">目标平台</dt><dd v-if="snapshot.channels.length">{{ snapshot.channels.join('、') }}</dd>
       <dt>生成模型</dt><dd>{{ snapshot.model.name ?? '未记录' }}</dd>
       <template v-if="snapshot.model.temperature != null"><dt>采样温度</dt><dd>{{ snapshot.model.temperature }}</dd></template>
       <template v-if="snapshot.model.timeoutSeconds != null"><dt>单次超时上限</dt><dd>{{ snapshot.model.timeoutSeconds }} 秒</dd></template>

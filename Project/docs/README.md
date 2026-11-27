@@ -32,6 +32,7 @@
 
 ### 开发指南
 
+- [AI 内容生成下一阶段计划](development/ai-content-generation-plan.md)列出商品详情图、图文协同与对照实验的交付顺序和验收条件。
 - [前端设计规范](../../Document/前端设计规范文档.md)：布局、视觉、交互、技术栈和前后端交互约束。
 - [AI 生成工作台原型说明](development/frontend-prototype.md)：当前原型位置、运行方式和已知边界。
 
