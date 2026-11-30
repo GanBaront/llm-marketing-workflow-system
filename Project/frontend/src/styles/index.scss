@@ -17,3 +17,7 @@
 body { margin: 0; min-width: 320px; min-height: 100vh; font-size: 14px; }
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
+
+// 鼠标点击不出现浏览器默认的黑色聚焦框；键盘 Tab 导航仍保留品牌色焦点环（无障碍）
+:focus { outline: none; }
+:focus-visible { outline: 2px solid #{$brand}; outline-offset: 1px; }
