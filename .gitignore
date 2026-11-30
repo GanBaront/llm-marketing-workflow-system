@@ -25,3 +25,4 @@ Thumbs.db
 
 # Uploaded marketing assets are local runtime data.
 Project/backend/business-api/storage/
+Project/backend/storage/

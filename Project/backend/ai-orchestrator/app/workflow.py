@@ -9,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .copy_knowledge import include_knowledge
 from .copy_quality import check_candidate
+from .copy_platforms import check_platform_claims, check_platform_sections, platform_instructions, resolve_brief
 from .copy_templates import compact_json, prepare_context, select_template
 from .schemas import (CopyCandidate, CopyGenerationRequest, ModelParameters, NodeExecution,
                       QualityCheck, WorkflowSnapshot)
@@ -89,7 +90,7 @@ def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_
         try:
             context = prepare_context(request, template)
             include_knowledge(context, request.published_knowledge, template.key,
-                              request.campaign.channels if request.campaign else [])
+                              context["target_platforms"])
             return {"category": template.key, "context": context}
         except ValueError as error:
             raise WorkflowFailure("CONTEXT_TOO_LARGE", "活动资料超过上下文长度，请精简后重试。") from error
@@ -107,6 +108,7 @@ def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_
             "fact_ids 使用实际引用的输入 id。输出简洁，不在文案中显示 id。" + template.instructions
         )
         payload = state["context"]
+        system += platform_instructions(payload["target_platforms"])
         if revise:
             previous = state["candidate"]
             system += "这是唯一一次改写机会。修正 checks 中的问题，保留有依据的表述，返回完整的修订文案。"
@@ -131,6 +133,9 @@ def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_
 
     def evaluate(state):
         checks = check_candidate(state["candidate"], state["category"], state["context"]["confirmed_facts"])
+        checks.extend(check_platform_sections(state["candidate"].copy_body, state["context"]["target_platforms"]))
+        checks.extend(check_platform_claims(state["candidate"], state["context"]["target_platforms"],
+                                            state["context"]["confirmed_facts"]))
         result = {"checks": checks}
         if not state.get("revised"):
             result["rewrite_reasons"] = [c.message for c in checks if not c.passed]
@@ -174,7 +179,7 @@ def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_
     selected_ids = {f["id"] for f in facts}
     trace = WorkflowSnapshot(
         category=template.key, template_version=template.version,
-        channels=request.campaign.channels if request.campaign else [], selected_facts=facts,
+        channels=resolve_brief(request)[0], selected_facts=facts,
         knowledge_sources=state.get("context", {}).get("category_knowledge", []),
         omitted_fact_count=len(request.product.confirmed_facts) - len(facts),
         cited_fact_ids=list(dict.fromkeys(i for i in candidate.fact_ids if i in selected_ids)) if candidate else [],

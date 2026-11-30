@@ -23,8 +23,9 @@ const router = createRouter({
     ...studioTools.filter(tool => tool.key !== 'copy').map(tool => ({
       path: toolPath(tool), component: tool.key === 'cutout'
         ? () => import('../../features/studio/CutoutWorkbench.vue')
+        : tool.key === 'details' ? () => import('../../features/studio/ProductImageWorkbench.vue')
         : () => import('../../features/studio/ImageWorkbench.vue'),
-      props: tool.key === 'cutout' ? false : { tool }, meta: { title: tool.title, section: 'AI 内容生成' },
+      props: tool.key === 'cutout' || tool.key === 'details' ? false : { tool }, meta: { title: tool.title, section: 'AI 内容生成' },
     })),
     {
       path: '/products',

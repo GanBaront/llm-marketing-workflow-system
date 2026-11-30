@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { isAxiosError } from 'axios'
+import { generationApi, type GenerationTask, type ProductImage } from '../../shared/api/generation'
+import { imageRole } from '../../shared/imageRoles'
+
+const props = defineProps<{task: GenerationTask; showInput?: boolean}>()
+const emit = defineEmits<{ retried: [id: string] }>()
+type Item = { key: string; name: string; title: string; text: string; focus?: string | null; image?: ProductImage }
+const images = computed(() => props.task.result?.candidates[0]?.images ?? [])
+/** One card per confirmed shot; a shot without an image is still queued or failed. */
+const items = computed<Item[]>(() => {
+  const planned = props.task.imageInput?.shots ?? []
+  if (planned.length) return planned.map(shot => ({
+    key: shot.role, name: imageRole(shot.role)?.name ?? shot.role, title: shot.title, text: shot.text,
+    focus: shot.focus?.subject, image: images.value.find(i => i.role === shot.role),
+  }))
+  const saved: Item[] = images.value.map(image => ({ key: image.role, name: imageRole(image.role)?.name ?? image.role, title: '', text: '', image }))
+  if (props.task.status === 'QUEUED' || props.task.status === 'PROCESSING') return [...saved, { key: 'pending', name: '图片', title: '', text: '' }]
+  return saved
+})
+const retrying = ref(false)
+const retryError = ref('')
+async function retry() {
+  if (retrying.value) return
+  retrying.value = true
+  retryError.value = ''
+  try { emit('retried', (await generationApi.retryImages(props.task.taskId)).taskId) }
+  catch (e) { retryError.value = isAxiosError(e) && e.response?.data?.message || '补图请求失败，请刷新任务状态。' }
+  finally { retrying.value = false }
+}
+</script>
+<template>
+  <div class="image-results">
+    <section v-if="showInput && task.imageInput" class="brief">
+      <img :src="task.imageInput.referenceUrl" alt="本次任务使用的原图">
+      <div><h3>原图与商品描述</h3>
+        <p v-if="task.imageInput.description">{{ task.imageInput.description }}</p>
+        <p v-else>该任务未记录商品描述。</p>
+      </div>
+    </section>
+    <div class="pair">
+      <figure v-for="(item, index) in items" :key="item.key">
+        <a v-if="item.image" :href="item.image.fileUrl" target="_blank" rel="noopener">
+          <img :src="item.image.fileUrl" :alt="item.name">
+        </a>
+        <div v-else class="waiting">{{ task.status === 'FAILED' ? '未生成' : '等待出图' }}</div>
+        <figcaption><strong>第 {{ index + 1 }} 张 · {{ item.name }}<template v-if="item.title"> · {{ item.title }}</template></strong>
+          <small v-if="item.focus" class="focus">特写局部：{{ item.focus }}</small>
+          <small v-if="item.text" class="text">{{ item.text }}</small>
+          <template v-if="item.image">
+            <small>{{ item.image.width }} × {{ item.image.height }} · {{ (item.image.durationMs / 1000).toFixed(1) }} 秒</small>
+            <small>{{ item.image.model }}</small>
+            <a :href="item.image.fileUrl" :download="`${item.name}-${task.taskId}.jpg`">下载{{ item.name }}</a>
+          </template>
+        </figcaption>
+      </figure>
+    </div>
+    <el-button v-if="task.status === 'FAILED' && task.imageRetryCount === 0" :loading="retrying" @click="retry">
+      {{ images.length ? '补生成缺少的图片' : '重试图片任务' }}
+    </el-button>
+    <p v-if="retryError" role="alert">{{ retryError }}</p>
+  </div>
+</template>
+<style scoped>
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:16px}
+figure{margin:0;min-width:0}.pair img,.waiting{width:100%;height:clamp(170px,20vw,285px);object-fit:contain;background:#f5f6f8;border-radius:8px}
+.waiting{display:grid;place-items:center;color:#6b7280;border:1px dashed #cbd0db}
+figcaption{display:grid;gap:4px;padding:9px 0 14px}small,.brief p{font-size:12px;color:#586475;overflow-wrap:anywhere}
+.text{white-space:pre-line;color:#2c3440;line-height:1.6}
+.focus{color:#5044b7}
+a{color:#5044b7}.brief{display:flex;align-items:flex-start;gap:14px;margin:16px 0}.brief img{width:94px;max-height:128px;object-fit:contain}
+.brief p,.brief h3{margin:3px 0;line-height:1.6}
+</style>

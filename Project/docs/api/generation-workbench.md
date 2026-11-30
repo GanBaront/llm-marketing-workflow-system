@@ -56,7 +56,7 @@
 }
 ```
 
-字段约束：`productId` 必填；`campaignId` 可选，非空时活动必须存在、状态为 `DRAFT` 或 `ACTIVE`，且关联同一商品；`mode` 保留 `TEXT_ONLY | IMAGE_ONLY | TEXT_AND_IMAGE` 枚举，但当前仅接受 `TEXT_ONLY`；其他模式返回 `400 FEATURE_NOT_AVAILABLE`，不会创建任务。`copyTone` 为 `FRESH_NATURAL | PLAYFUL | PROFESSIONAL | WARM`；`imageRatio` 为 `SQUARE_1_1 | PORTRAIT_3_4 | LANDSCAPE_16_9`（文案模式忽略）；`requirements` 可选，最多 200 字。
+当前支持 `TEXT_ONLY` 和 `IMAGE_ONLY`。`TEXT_AND_IMAGE` 返回 `400 FEATURE_NOT_AVAILABLE`。两种模式都要求 `productId`、`copyTone` 和 `imageRatio`。`copyTone` 可选 `FRESH_NATURAL | PLAYFUL | PROFESSIONAL | WARM`，`imageRatio` 可选 `SQUARE_1_1 | PORTRAIT_3_4 | LANDSCAPE_16_9`。`requirements` 最多 200 字。文案可传入同一商品下状态为 `DRAFT` 或 `ACTIVE` 的 `campaignId`。
 
 关联活动时，Spring Boot 将活动目标、客群、渠道和主题随商品资料传入 FastAPI。LangGraph 将其作为创作方向，不能将活动资料当作商品事实；商品事实仍只来自已确认事实集合。未关联活动的请求保持原有行为。
 
@@ -67,6 +67,36 @@
 ```
 
 当队列容量耗尽时返回 `503 SERVICE_UNAVAILABLE`。FastAPI 未配置内部令牌时服务拒绝请求；模型未配置或调用失败时任务进入 `FAILED` 并返回稳定错误码和安全消息。
+
+### 商品详情图
+
+详情图工作台独立创建 `IMAGE_ONLY` 任务。流程是：选择商品和原图 → 勾选要生成的模块 → `AI 分析` 为每个模块填写商品描述和出图方案 → 商家修改确认 → 开始生成。请求中的原图必须是该商品已关联、已启用且文件存在的素材。`imageDescription` 是商家确认的商品描述，也就是交给图像模型的商品提示词，最多 1000 字。`imageShots` 列出 1 至 10 张图，每项包含 `role`、`title`（1 至 80 字，印在图上的标题）、`text`（图中排版的文字，每行一句，最多 160 字）、`confirmedFactIds`（该图依据的已确认事实，0 至 6 条）、`composition`（画面要求，给图像模型的光线、背景、视角指令，不会印在图上，最多 200 字）和可选的 `focus`。业务服务核实事实归属和人工确认状态，单条事实的名称和值合计最多 150 字。`role` 取 `MAIN | SELLING_POINT | SCENE | DETAIL | SPEC | COMPARISON | STEPS | INGREDIENTS | BRAND_STORY | SERVICE`（首图主视觉、核心卖点、使用场景、细节特写、规格参数、对比示例、使用步骤、成分材质、品牌故事、售后保障），每种一张；前四个沿用了早期的代码，旧任务仍可打开。
+
+`focus` 是近景模块（`DETAIL`、`SELLING_POINT`、`INGREDIENTS`）要放大的那个局部：`{"box": [左, 上, 右, 下], "subject": "充电仓正面的 USB-C 接口"}`，`box` 用原图宽高的千分比（0 至 1000）表示，每边不小于 60、面积不超过整图的 60%，`subject` 1 至 40 字。其他模块带 `focus` 会被忽略。AI 服务出图时把原图裁到这个局部（略放宽并补成画布比例），把裁出的局部作为参考图交给图像模型，并用微距特写提示词要求只拍这个局部、放大到占满画面；没有 `focus` 的近景模块退回用整张原图出图。框选不合法时返回 `400`。
+
+```json
+{
+  "productId": "prd_123",
+  "mode": "IMAGE_ONLY",
+  "copyTone": "PROFESSIONAL",
+  "imageRatio": "SQUARE_1_1",
+  "referenceAssetId": "ast_reference",
+  "imageDescription": "红色鲜果，透明塑料盒装，盒身用纸带捆扎",
+  "imageShots": [
+    {"role": "MAIN", "title": "草莓鲜果盒", "text": "", "confirmedFactIds": []},
+    {"role": "SELLING_POINT", "title": "一盒 300 克", "text": "300克/盒\n2-8℃ 冷藏", "confirmedFactIds": ["42", "43"], "composition": "浅色背景"},
+    {"role": "DETAIL", "title": "纸带捆扎特写", "text": "", "confirmedFactIds": [], "composition": "侧光微距，浅景深",
+     "focus": {"box": [380, 420, 640, 700], "subject": "盒身的纸带捆扎处"}}
+  ]
+}
+```
+
+- `POST /api/v1/product-images/analysis` 接收 `productId`、`referenceAssetId`、商家勾选的模块 `roles`（1 至 10 个，不重复）和商家在商品描述框里输入的 `description`（可空，最多 500 字，例如「女士拖鞋」）。业务服务自动带入该商品最多 6 条已确认卖点。视觉模型只描述可见的主体、颜色和包装，不推断材质或功效；返回的 `description` 是一段 180 至 320 字的图像提示词，会替换输入框内容；`shots` 按勾选顺序每个模块一项，近景模块每项带 `focus`（模型按原图像素坐标框出局部，服务换算为千分比；框太小、太大或超出画面时丢弃，`focus` 为 `null`）；模型漏掉的模块会返回一条只有模块名的空方案，由商家填写。`factIds` 只会包含商品的已确认事实。商家可增删图片和文字、改特写局部的名称或改用整图，跳过此步手动填写也可出图。
+- `GET /api/v1/generation-tasks/{taskId}` 返回 `mode`、`imageInput`（原图 ID、读取地址、商品描述和确认时的 `shots` 快照）及 `imageRetryCount`。已生成文件位于 `result.candidates[0].images`，按方案顺序排列，每项包含 `role`、`assetId`、`fileUrl`、`model`、`durationMs`、`width` 和 `height`。
+- `MAIN` 为 1200 × 1200，其余模块为 1200 × 1600 的 JPEG。任一张成功后即可预览与下载，全部保存后任务进入 `SUCCEEDED`。上游失败时，`error.errorCode` 与 `error.message` 说明原因，已生成的文件仍可读取。
+- `POST /api/v1/generation-tasks/{taskId}/retry-images` 接受一次失败任务补图，返回原任务号和 `202`。后台跳过已保存的用途。重复请求或任务状态不符时返回 `409`。
+
+先应用素材表迁移，再依次应用两份图片任务迁移。原图与确认稿按任务保存，成图按任务号与用途保存，工作台和任务中心共用同一个素材下载接口。[图片任务迁移](../../database/migrations/2026-11-28-product-images.sql) · [出图方案迁移](../../database/migrations/2026-11-29-product-image-shots.sql) · [AI 服务配置](../../backend/ai-orchestrator/README.md)
 
 ## 查询任务状态和结果
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .schemas import CopyGenerationRequest
+from .copy_platforms import resolve_brief
 
 CONTEXT_CHAR_BUDGET = 6000
 TONE_LABELS = {"FRESH_NATURAL": "清新自然", "PLAYFUL": "活泼有趣",
@@ -54,19 +55,20 @@ def select_template(category: str | None) -> CopyTemplate:
 def prepare_context(request: CopyGenerationRequest, template: CopyTemplate) -> dict:
     product = request.product
     campaign = request.campaign
+    channels, requirements = resolve_brief(request)
     context = {
         "product": product.model_dump(exclude={"confirmed_facts"}),
         "campaign": campaign.model_dump() if campaign else None,
         "copy_tone": TONE_LABELS[request.copy_tone],
-        "requirements": request.requirements,
+        "requirements": requirements,
+        "target_platforms": channels,
         "confirmed_facts": [],
     }
-    channels = campaign.channels if campaign else []
-    social = any(c in ("小红书", "抖音", "微博", "微信公众号") for c in channels)
-    detail = "电商详情页" in channels or not social
+    social = any(c in ("小红书", "抖音电商", "微信视频号", "抖音", "微博", "微信公众号") for c in channels)
+    detail = any(c in ("淘宝电商", "拼多多电商", "电商详情页") for c in channels) or not social
     primary, secondary = (template.detail_fields, template.social_fields) if detail else (
         template.social_fields, template.detail_fields)
-    fields = primary + secondary
+    fields = primary + secondary + ("价格", "售价", "优惠", "件数", "运费", "发货", "售后")
     ranked = []
     for fact in product.confirmed_facts:
         rank = next((i for i, field in enumerate(fields) if field in fact.name), len(fields))

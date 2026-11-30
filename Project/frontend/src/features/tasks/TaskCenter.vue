@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
 import { Check, Clipboard, Clock3, RefreshCw } from 'lucide-vue-next'
 import { catalogApi, type Product } from '../../shared/api/catalog'
 import { generationApi, type GenerationTask, type GenerationTaskSummary, type TaskStatus } from '../../shared/api/generation'
 import WorkflowTracePanel from './WorkflowTracePanel.vue'
+import ProductImageResults from '../studio/ProductImageResults.vue'
+
+const route = useRoute()
+const router = useRouter()
 
 const items = ref<GenerationTaskSummary[]>([])
 const products = ref<Product[]>([])
@@ -74,8 +79,9 @@ async function loadProducts() {
 
 function search() { page.value = 1; void load() }
 
-async function openDetail(item: GenerationTaskSummary) {
+async function openDetail(item: Pick<GenerationTaskSummary, 'taskId'>) {
   clearInterval(detailTimer)
+  if (route.query.taskId !== item.taskId) void router.replace({query: {...route.query, taskId: item.taskId}})
   selectedTaskId.value = item.taskId
   taskDetail.value = null
   detailError.value = ''
@@ -115,6 +121,7 @@ function closeDetail() {
   detailTimer = undefined
   selectedTaskId.value = ''
   taskDetail.value = null
+  if (route.query.taskId) void router.replace({query: {...route.query, taskId: undefined}})
 }
 
 async function copyResult() {
@@ -125,14 +132,17 @@ async function copyResult() {
   catch { ElMessage.error('复制失败，请检查浏览器剪贴板权限') }
 }
 
-onMounted(() => { void Promise.all([load(), loadProducts()]) })
+onMounted(() => {
+  void Promise.all([load(), loadProducts()])
+  if (typeof route.query.taskId === 'string') void openDetail({taskId: route.query.taskId})
+})
 onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
 </script>
 
 <template>
   <div class="task-page">
     <header class="page-heading">
-      <div><span class="eyebrow">执行记录</span><h1>任务中心</h1><p>查看生成任务进度、失败原因和已保存的文案结果。</p></div>
+      <div><span class="eyebrow">执行记录</span><h1>任务中心</h1><p>查看生成任务进度、失败原因和已保存的文案与图片。</p></div>
       <el-button :loading="loading" @click="load"><RefreshCw :size="15" />刷新</el-button>
     </header>
 
@@ -146,11 +156,11 @@ onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
     <div v-if="listError" class="inline-error"><span>{{ listError }}</span><el-button link type="primary" @click="load()">重试</el-button></div>
 
     <section class="table-card" v-loading="loading">
-      <el-table :data="items" row-key="taskId" empty-text="还没有生成任务。完成一次文案生成后，任务会显示在这里。">
+      <el-table :data="items" row-key="taskId" empty-text="没有找到生成任务。">
         <el-table-column label="任务编号" min-width="190"><template #default="scope"><button class="task-link" @click="openDetail(scope.row)">{{ scope.row.taskId }}</button><small>{{ formatDate(scope.row.createdAt) }}</small></template></el-table-column>
         <el-table-column label="商品" min-width="190"><template #default="scope"><span>{{ scope.row.productName }}</span><el-tag v-if="scope.row.productDemo" size="small" type="warning" effect="plain">演示</el-tag></template></el-table-column>
         <el-table-column prop="campaignName" label="营销活动" min-width="160"><template #default="scope">{{ scope.row.campaignName || '—' }}</template></el-table-column>
-        <el-table-column label="生成类型" width="110"><template #default="scope">{{ scope.row.mode === 'TEXT_ONLY' ? '文案' : scope.row.mode }}</template></el-table-column>
+        <el-table-column label="生成类型" width="110"><template #default="scope">{{ scope.row.mode === 'IMAGE_ONLY' ? '商品详情图' : scope.row.mode === 'TEXT_ONLY' ? '文案' : '图文协同' }}</template></el-table-column>
         <el-table-column label="状态" width="125"><template #default="scope"><el-tag :type="statusTag(scope.row.status)" effect="light">{{ statusLabel(scope.row.status) }}</el-tag><el-progress v-if="isActive(scope.row.status)" :percentage="scope.row.progress" :show-text="false" :stroke-width="4" /></template></el-table-column>
         <el-table-column label="当前阶段 / 错误" min-width="190" show-overflow-tooltip><template #default="scope">{{ scope.row.errorCode || scope.row.stage || '—' }}</template></el-table-column>
         <el-table-column label="更新时间" width="180"><template #default="scope">{{ formatDate(scope.row.updatedAt) }}</template></el-table-column>
@@ -166,9 +176,10 @@ onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
           <div class="detail-status"><el-tag :type="statusTag(taskDetail.status)" effect="light">{{ statusLabel(taskDetail.status) }}</el-tag><span><Clock3 :size="14" />更新于 {{ formatDate(taskDetail.updatedAt) }}</span></div>
           <div v-if="isActive(taskDetail.status)" class="progress-box"><el-progress :percentage="taskDetail.progress" /><p>{{ taskDetail.stage || '任务处理中' }}</p></div>
           <el-alert v-if="taskDetail.error" type="error" :title="taskDetail.error.message" :description="taskDetail.error.errorCode" :closable="false" show-icon />
-          <section v-if="detailCandidate" class="result-section"><div class="section-heading"><h2>生成文案</h2><el-button link type="primary" @click="copyResult"><Clipboard :size="14" />复制</el-button></div><h3>{{ detailCandidate.copyTitle }}</h3><p class="copy-body">{{ detailCandidate.copyBody }}</p><div class="hashtags">{{ detailCandidate.hashtags.join('　') }}</div></section>
+          <ProductImageResults v-if="taskDetail.imageInput" :task="taskDetail" show-input @retried="loadDetail()"/>
+          <section v-else-if="detailCandidate" class="result-section"><div class="section-heading"><h2>生成文案</h2><el-button link type="primary" @click="copyResult"><Clipboard :size="14" />复制</el-button></div><h3>{{ detailCandidate.copyTitle }}</h3><p class="copy-body">{{ detailCandidate.copyBody }}</p><div class="hashtags">{{ detailCandidate.hashtags.join('　') }}</div></section>
           <section v-if="taskDetail.result?.qualityChecks.length" class="result-section"><h2>质量检查（辅助提示）</h2><div v-for="check in taskDetail.result.qualityChecks" :key="check.name" class="check-row"><Check :size="15" :class="check.passed ? 'passed' : 'failed'" /><span>{{ check.name }}</span><small>{{ check.message }}</small></div></section>
-          <div v-if="taskDetail.status === 'SUCCEEDED' && !detailCandidate" class="detail-empty">任务已完成，但没有可展示的文案候选。</div>
+          <div v-if="taskDetail.status === 'SUCCEEDED' && !detailCandidate && !taskDetail.imageInput" class="detail-empty">任务已完成，但没有可展示的文案候选。</div>
           <WorkflowTracePanel v-if="taskDetail.workflowTrace" :trace="taskDetail.workflowTrace" />
           <div class="review-note">生成内容仅供参考，正式使用前请人工核对商品事实。</div>
         </template>

@@ -8,6 +8,7 @@ import {
 import { useGenerationWorkbench } from './useGenerationWorkbench'
 import type { CopyTone } from '../../shared/api/generation'
 import MaterialInput from '../studio/MaterialInput.vue'
+import { copyPlatforms } from '../../shared/copyPlatforms'
 const {
   platforms, requirementsLimit, copyTone, requirements, products, selectedProductId,
   campaign, campaignError,
@@ -116,11 +117,11 @@ onMounted(loadProducts)
           <label for="platform-select">目标平台</label>
           <div v-if="campaign">{{ campaign.channels.join('、') }}</div>
           <el-select v-else id="platform-select" class="full-width" v-model="platforms" multiple :disabled="isBusy" placeholder="选择目标平台">
-            <el-option v-for="name in ['小红书','抖音','电商详情页','微信公众号','微博']" :key="name" :label="name" :value="name"/>
+            <el-option v-for="name in copyPlatforms" :key="name" :label="name" :value="name"/>
           </el-select>
         </div>
         <div class="field">
-          <label for="tone-select">文案风格</label>
+          <label for="tone-select">整体语气</label>
           <el-select id="tone-select" v-model="copyTone" class="full-width" :disabled="isBusy">
             <el-option v-for="item in toneOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>

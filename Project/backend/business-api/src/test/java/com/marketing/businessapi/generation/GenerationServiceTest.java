@@ -52,12 +52,12 @@ class GenerationServiceTest {
                 new AiCopyCandidate("清爽茶", "低温萃取，口感清新。", List.of("清爽"), List.of("f1")),
                 List.of(new AiQualityCheck("事实引用检查", true, "通过")), List.of(), null, null, "copy-v1", null);
         var guides = List.of(new PublishedKnowledge("k1", "general", 1, "写作指引", null, "先写确认信息"));
-        when(knowledge.select("p1", "饮品", List.of())).thenReturn(guides);
+        when(knowledge.select("p1", "饮品", List.of("小红书", "拼多多电商"))).thenReturn(guides);
         when(orchestrator.generateCopy(any(), eq(product), any(), any(), eq(guides))).thenReturn(result);
 
         CreateTaskResponse created = service.createTask(new CreateTaskRequest(
                 "p1", null, GenerationMode.TEXT_ONLY, CopyTone.FRESH_NATURAL,
-                ImageRatio.SQUARE_1_1, null));
+                ImageRatio.SQUARE_1_1, "按平台分别写一段文案并标出平台名（小红书、拼多多电商）。强调茶香"));
 
         assertEquals(TaskStatus.QUEUED, created.status());
         verify(tasks, org.mockito.Mockito.timeout(2000)).completeTask(eq(created.taskId()), eq(result));

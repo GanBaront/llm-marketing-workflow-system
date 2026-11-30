@@ -3,14 +3,14 @@ import { computed, ref } from 'vue'
 import { Image as ImageIcon } from 'lucide-vue-next'
 import type { StudioTool } from './tools'
 import MaterialInput from './MaterialInput.vue'
-const props = defineProps<{ tool: Exclude<StudioTool, { key: 'copy' | 'cutout' }> }>()
+const props = defineProps<{ tool: Exclude<StudioTool, { key: 'copy' | 'cutout' | 'details' }> }>()
 const link = ref('')
 const validLink = computed(() => {
   try { return ['http:', 'https:'].includes(new URL(link.value).protocol) } catch { return false }
 })
-const outputs = computed(() => props.tool.key === 'details' ? ['商品主图', '商品详情图'] :
+const outputs = computed(() =>
   [props.tool.key === 'remix' ? '同品类宣传图' : props.tool.key === 'watermark' ? '去水印图片' : '精修成品'])
-const action = computed(() => ({ details:'开始生成', remix:'生成同品类宣传图', watermark:'一键去水印', retouch:'开始精修' })[props.tool.key])
+const action = computed(() => ({ remix:'生成同品类宣传图', watermark:'一键去水印', retouch:'开始精修' })[props.tool.key])
 </script>
 <template>
   <section class="image-tool">
@@ -23,9 +23,8 @@ const action = computed(() => ({ details:'开始生成', remix:'生成同品类�
           <small v-if="link && !validLink" role="alert">请输入完整的 HTTP 或 HTTPS 商品链接。</small>
         </template>
         <MaterialInput v-else />
-        <p class="status" role="status">{{ tool.key === 'details' ? 'AI 分析和图片生成服务待接入。接入后可先分析原图，再生成主图和详情图。' :
-          tool.key === 'remix' ? '链接解析和宣传图生成服务待接入。' : '图片编辑服务待接入，已上传的原图可在素材管理中查看。' }}</p>
-        <div class="actions"><button v-if="tool.key === 'details'" disabled>AI 分析</button><button disabled>{{ action }}</button></div>
+        <p class="status" role="status">{{ tool.key === 'remix' ? '链接解析和宣传图生成服务待接入。' : '图片编辑服务待接入，已上传的原图可在素材管理中查看。' }}</p>
+        <div class="actions"><button disabled>{{ action }}</button></div>
       </section>
       <section class="pane"><h2>输出预览</h2>
         <div class="outputs"><div v-for="output in outputs" :key="output"><ImageIcon :size="27"/><strong>{{ output }}</strong><small>暂无结果</small></div></div>

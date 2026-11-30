@@ -1,6 +1,8 @@
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.generation.GenerationModels.*;
+import com.marketing.businessapi.generation.image.ImageTaskService;
+import com.marketing.businessapi.generation.image.ProductImages;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -9,7 +11,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class GenerationController {
     private final GenerationService service;
-    public GenerationController(GenerationService service) { this.service = service; }
+    private final ImageTaskService images;
+    public GenerationController(GenerationService service, ImageTaskService images) {
+        this.service = service;
+        this.images = images;
+    }
 
     @GetMapping("/products")
     public ProductPage products(@RequestParam(defaultValue = "active") String status,
@@ -22,11 +28,25 @@ public class GenerationController {
     @PostMapping("/generation-tasks")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public CreateTaskResponse create(@Valid @RequestBody CreateTaskRequest request) {
+        if (request.mode() == GenerationMode.IMAGE_ONLY) return images.create(request);
+        if (request.mode() == GenerationMode.TEXT_AND_IMAGE)
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "FEATURE_NOT_AVAILABLE:图文协同生成尚未开放。");
         return service.createTask(request);
     }
 
     @GetMapping("/generation-tasks/{taskId}")
-    public TaskResponse task(@PathVariable String taskId) { return service.getTask(taskId); }
+    public TaskResponse task(@PathVariable String taskId) {
+        TaskResponse task = service.getTask(taskId);
+        return task.mode() == GenerationMode.IMAGE_ONLY ? images.withImages(task) : task;
+    }
+
+    @PostMapping("/generation-tasks/{taskId}/retry-images")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public CreateTaskResponse retry(@PathVariable String taskId) { return images.retry(taskId); }
+
+    @PostMapping("/product-images/analysis")
+    public ProductImages.Plan analyze(@RequestBody ProductImages.Draft draft) { return images.analyze(draft); }
 
     @GetMapping("/generation-tasks")
     public TaskPage tasks(@RequestParam(defaultValue = "ALL") String status,

@@ -3,6 +3,7 @@ import { AxiosError } from 'axios'
 import { useRoute } from 'vue-router'
 import { generationApi, type CopyTone, type GenerationTask, type ProductSummary, type TaskStatus } from '../../shared/api/generation'
 import { campaignApi, type Campaign } from '../../shared/api/campaigns'
+import { copyPlatforms } from '../../shared/copyPlatforms'
 
 const POLL_DELAYS = [1_000, 2_000, 3_000, 5_000]
 const TERMINAL_STATUSES: TaskStatus[] = ['SUCCEEDED', 'FAILED', 'CANCELLED']
@@ -20,7 +21,7 @@ export function useGenerationWorkbench() {
   const campaignId = ref(typeof route.query.campaignId === 'string' ? route.query.campaignId : '')
   const campaign = ref<Campaign | null>(null)
   const campaignError = ref('')
-  const platforms = ref<string[]>(['小红书', '抖音', '电商详情页'])
+  const platforms = ref<string[]>(copyPlatforms.slice(0, 3))
   const copyTone = ref<CopyTone>('FRESH_NATURAL')
   const requirements = ref('')
   const platformBrief = computed(() => campaign.value || !platforms.value.length ? '' : '按平台分别写一段文案并标出平台名（' + platforms.value.join('、') + '）。')

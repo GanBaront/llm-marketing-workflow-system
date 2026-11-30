@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.marketing.businessapi.generation.image.ProductImages;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,14 +20,28 @@ public final class GenerationModels {
     public record ProductSummary(String id, String name, String brandName, String imageUrl, String demo) {}
     public record ProductPage(List<ProductSummary> items, int page, int pageSize, long total) {}
     public record CreateTaskRequest(@NotBlank String productId, @Size(max = 64) String campaignId, @NotNull GenerationMode mode,
-            @NotNull CopyTone copyTone, @NotNull ImageRatio imageRatio, @Size(max = 200) String requirements) {}
+            @NotNull CopyTone copyTone, @NotNull ImageRatio imageRatio, @Size(max = 200) String requirements,
+            @Size(max = 64) String referenceAssetId, @Size(max = 1000) String imageDescription,
+            @Size(max = ProductImages.MAX_SHOTS) List<ProductImages.ShotInput> imageShots) {
+        public CreateTaskRequest(String productId, String campaignId, GenerationMode mode, CopyTone copyTone,
+                ImageRatio imageRatio, String requirements) {
+            this(productId, campaignId, mode, copyTone, imageRatio, requirements, null, null, null);
+        }
+    }
     public record CreateTaskResponse(String taskId, TaskStatus status, OffsetDateTime createdAt) {}
     public record QualityCheck(String name, boolean passed, String message) {}
-    public record Candidate(String id, String copyTitle, String copyBody, List<String> hashtags, String imageUrl) {}
+    public record Candidate(String id, String copyTitle, String copyBody, List<String> hashtags, String imageUrl,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ProductImages.Output> images) {}
     public record GenerationResult(List<Candidate> candidates, List<QualityCheck> qualityChecks) {}
     public record TaskResponse(String taskId, TaskStatus status, int progress, String stage,
             GenerationResult result, TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt,
-            @JsonInclude(JsonInclude.Include.ALWAYS) WorkflowTrace workflowTrace) {}
+            @JsonInclude(JsonInclude.Include.ALWAYS) WorkflowTrace workflowTrace, GenerationMode mode,
+            ProductImages.Brief imageInput, Integer imageRetryCount) {
+        public TaskResponse(String taskId, TaskStatus status, int progress, String stage, GenerationResult result,
+                TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt, WorkflowTrace trace) {
+            this(taskId, status, progress, stage, result, error, createdAt, updatedAt, trace, null, null, null);
+        }
+    }
     public record TaskListItem(String taskId, String productId, String productName, boolean productDemo,
             String campaignId, String campaignName,
             GenerationMode mode, TaskStatus status, int progress, String stage, String errorCode,

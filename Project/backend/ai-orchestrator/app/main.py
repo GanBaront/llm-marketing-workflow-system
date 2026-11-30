@@ -7,6 +7,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .schemas import CopyGenerationRequest, CopyGenerationResponse
 from .workflow import run_copy_workflow
+from . import product_images
+from .image_layout import ImageProblem
 
 app = FastAPI(title="Marketing AI Orchestrator", version="0.1.0")
 MAX_REQUEST_BYTES = 256 * 1024
@@ -14,9 +16,10 @@ MAX_REQUEST_BYTES = 256 * 1024
 
 @app.middleware("http")
 async def limit_internal_request_size(request: Request, call_next):
-    if request.url.path == "/internal/v1/generation/copy":
+    if request.url.path.startswith("/internal/v1/generation/"):
+        limit = 15 * 1024 * 1024 if request.url.path.endswith(("/product-image", "/image-analysis")) else MAX_REQUEST_BYTES
         content_length = request.headers.get("content-length")
-        if content_length and int(content_length) > MAX_REQUEST_BYTES:
+        if content_length and (not content_length.isdigit() or int(content_length) > limit):
             return JSONResponse(status_code=413, content={"detail": "内部请求内容过大"})
     return await call_next(request)
 
@@ -43,3 +46,18 @@ async def generate_copy(request: CopyGenerationRequest,
                         x_workflow_timeout_seconds: int | None = Header(default=None, gt=0)) -> CopyGenerationResponse:
     result = await run_in_threadpool(run_copy_workflow, request, timeout_seconds=x_workflow_timeout_seconds)
     return CopyGenerationResponse(**result)
+
+
+@app.exception_handler(ImageProblem)
+async def image_problem(request: Request, problem: ImageProblem):
+    return JSONResponse(status_code=422, content={"code": problem.code, "message": str(problem)})
+
+
+@app.post("/internal/v1/generation/product-image", dependencies=[Depends(require_internal_token)])
+def product_image(request: product_images.ImageRequest):
+    return product_images.render_image(request)
+
+
+@app.post("/internal/v1/generation/image-analysis", dependencies=[Depends(require_internal_token)])
+def analyze_product(request: product_images.AnalysisRequest):
+    return product_images.analyze(request)

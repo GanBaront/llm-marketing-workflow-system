@@ -7,6 +7,8 @@ import com.marketing.businessapi.generation.repository.ProductRepository;
 import com.marketing.businessapi.campaign.repository.CampaignRepository;
 import com.marketing.businessapi.knowledge.KnowledgeRetrieval;
 import java.util.List;
+import java.util.Arrays;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -23,6 +25,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Service
 public class GenerationService {
     private static final ZoneId APP_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final Pattern WORKBENCH_BRIEF = Pattern.compile("^按平台分别写一段文案并标出平台名（([^（）\\n]+)）。");
     private static final String FEATURE_UNAVAILABLE = "FEATURE_NOT_AVAILABLE:当前版本仅支持仅生成文案。";
     private final ProductRepository products;
     private final GenerationTaskRepository tasks;
@@ -128,7 +131,8 @@ public class GenerationService {
                 }
             }
             tasks.markProcessing(taskId, 35, "正在执行文案生成工作流");
-            var documents = knowledge.select(product.id(), product.category(), campaign == null ? List.of() : campaign.channels());
+            var channels = campaign == null ? workbenchChannels(request.requirements()) : campaign.channels();
+            var documents = knowledge.select(product.id(), product.category(), channels);
             AiCopyResponse result = orchestrator.generateCopy(taskId, product, campaign, request, documents);
             tasks.completeTask(taskId, result);
         } catch (AiOrchestratorException exception) {
@@ -146,4 +150,9 @@ public class GenerationService {
     }
 
     private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+
+    private static List<String> workbenchChannels(String requirements) {
+        var brief = WORKBENCH_BRIEF.matcher(requirements == null ? "" : requirements);
+        return brief.find() ? Arrays.stream(brief.group(1).split("、")).distinct().toList() : List.of();
+    }
 }

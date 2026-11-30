@@ -1,4 +1,5 @@
 import { http } from './http'
+import type { ImageRole } from '../imageRoles'
 
 export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE'
 export type CopyTone = 'FRESH_NATURAL' | 'PLAYFUL' | 'PROFESSIONAL' | 'WARM'
@@ -27,6 +28,42 @@ export interface CreateGenerationTask {
   copyTone: CopyTone
   imageRatio: ImageRatio
   requirements?: string
+  referenceAssetId?: string
+  imageDescription?: string
+  imageShots?: ImageShotRequest[]
+}
+
+/** The part of the photo a close-up module zooms into: `box` in thousandths of the photo's width and height as
+ *  left, top, right, bottom, and the part's name. The analysis proposes it; the merchant may rename or drop it. */
+export interface ImageFocus {
+  box: number[]
+  subject: string
+}
+
+export interface ImageShotRequest {
+  role: ImageRole
+  title: string
+  text?: string
+  confirmedFactIds: string[]
+  composition?: string
+  focus?: ImageFocus | null
+}
+
+/** What the vision model proposes after "AI 分析"; the merchant turns it into the final plan. */
+export interface ImagePlanShot {
+  role: ImageRole
+  title: string
+  text: string
+  factIds: string[]
+  composition: string
+  focus?: ImageFocus | null
+}
+
+export interface ImageAnalysis {
+  description: string
+  composition: string
+  shots: ImagePlanShot[]
+  model: string
 }
 
 export interface TaskCreated {
@@ -41,6 +78,32 @@ export interface GenerationCandidate {
   copyBody: string
   hashtags: string[]
   imageUrl: string | null
+  images?: ProductImage[]
+}
+
+export interface ProductImage {
+  role: ImageRole
+  assetId: string
+  fileUrl: string
+  model: string
+  durationMs: number
+  width: number
+  height: number
+}
+
+/** One shot as saved with the task: the backend stores the resolved facts, plans made in this page store their ids. */
+export interface ImageBriefShot extends Omit<ImagePlanShot, 'factIds'> {
+  factIds?: string[]
+  facts?: { id: string | number; name: string; value: string }[]
+}
+
+export interface ImageBrief {
+  productId: string
+  productName: string
+  referenceAssetId: string
+  referenceUrl: string
+  description?: string
+  shots?: ImageBriefShot[]
 }
 
 export interface GenerationTask {
@@ -53,6 +116,8 @@ export interface GenerationTask {
   createdAt: string
   updatedAt: string
   workflowTrace: WorkflowTrace | null
+  imageInput?: ImageBrief
+  imageRetryCount?: number
 }
 
 export interface WorkflowTrace {
@@ -94,6 +159,15 @@ export interface GenerationTaskPage {
 }
 
 export const generationApi = {
+  /** Sends the merchant's wording (e.g. "女士拖鞋") and the selected modules; the vision model expands it into an image prompt and one shot per module. */
+  async analyzeImage(productId: string, referenceAssetId: string, description: string, roles: ImageRole[]) {
+    const response = await http.post<ImageAnalysis>('/v1/product-images/analysis',
+      { productId, referenceAssetId, description, roles }, { timeout: 150000 })
+    return response.data
+  },
+  async retryImages(taskId: string) {
+    return (await http.post<TaskCreated>(`/v1/generation-tasks/${encodeURIComponent(taskId)}/retry-images`)).data
+  },
   async listProducts(page = 1, pageSize = 20) {
     const response = await http.get<ProductPage>('/v1/products', { params: { status: 'active', page, pageSize } })
     return response.data

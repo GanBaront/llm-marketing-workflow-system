@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import type { Product } from '../../shared/api/catalog'
 import type { Campaign, CampaignInput, CampaignStatus } from '../../shared/api/campaigns'
 import type { CopyTone } from '../../shared/api/generation'
+import { copyPlatforms } from '../../shared/copyPlatforms'
 
 const props = defineProps<{ modelValue: boolean; campaign: Campaign | null; products: Product[]; saving: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; save: [payload: CampaignInput] }>()
@@ -73,7 +74,7 @@ watch(() => [props.modelValue, props.campaign] as const, ([open]) => { if (open)
         <el-form-item label="目标客群" required><el-input v-model="form.targetAudience" maxlength="500" type="textarea" :rows="3" placeholder="描述活动希望触达的人群" /></el-form-item>
       </template>
       <template v-else-if="step === 2">
-        <el-form-item label="营销渠道" required><el-select v-model="channels" multiple filterable allow-create default-first-option placeholder="选择或输入渠道，如小红书、抖音、微信公众号"><el-option label="小红书" value="小红书" /><el-option label="抖音" value="抖音" /><el-option label="微信公众号" value="微信公众号" /><el-option label="微博" value="微博" /><el-option label="电商详情页" value="电商详情页" /></el-select></el-form-item>
+        <el-form-item label="营销渠道" required><el-select v-model="channels" multiple filterable placeholder="选择目标平台"><el-option v-for="name in copyPlatforms" :key="name" :label="name" :value="name" /></el-select></el-form-item>
         <el-form-item label="内容主题" required><el-input v-model="form.theme" maxlength="500" type="textarea" :rows="2" placeholder="描述活动内容主题与创意方向" /></el-form-item>
         <div class="form-grid"><el-form-item label="文案风格"><el-select v-model="form.copyTone"><el-option v-for="tone in tones" :key="tone.value" :label="tone.label" :value="tone.value" /></el-select></el-form-item><el-form-item label="活动状态"><el-select v-model="form.status"><el-option v-for="item in statuses" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item></div>
         <el-form-item label="额外创作要求"><el-input v-model="form.requirements" maxlength="200" type="textarea" :rows="2" show-word-limit placeholder="选填" /></el-form-item>

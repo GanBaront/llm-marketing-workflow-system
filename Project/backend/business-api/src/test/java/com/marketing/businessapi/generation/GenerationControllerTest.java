@@ -1,9 +1,9 @@
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;
-import com.marketing.businessapi.generation.GenerationModels.CreateTaskResponse;
-import com.marketing.businessapi.generation.GenerationModels.TaskResponse;
-import com.marketing.businessapi.generation.GenerationModels.TaskStatus;
+import com.marketing.businessapi.generation.GenerationModels.*;
+import com.marketing.businessapi.generation.image.ImageTaskService;
+import com.marketing.businessapi.generation.image.ProductImages.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -11,14 +11,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class GenerationControllerTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean GenerationService service;
+    @MockitoBean ImageTaskService images;
 
     @Test
     void createsQueuedTextTaskAndReturnsQueryableStatus() throws Exception {
@@ -54,11 +54,73 @@ class GenerationControllerTest {
     }
 
     @Test
-    void rejectsModesThatAreNotImplemented() throws Exception {
-        doThrow(new ResponseStatusException(BAD_REQUEST,
-                "FEATURE_NOT_AVAILABLE:当前版本仅支持仅生成文案。"))
-                .when(service).createTask(any());
+    void createsImageTaskAndReturnsBothPersistentMaterials() throws Exception {
+        var now = OffsetDateTime.now();
+        var queued = new CreateTaskResponse("gen_pair", TaskStatus.QUEUED, now);
+        when(images.create(argThat(r -> r.mode() == GenerationMode.IMAGE_ONLY
+                && "ref".equals(r.referenceAssetId()) && "红色鲜果".equals(r.imageDescription())
+                && r.imageShots().size() == 2 && r.imageShots().get(1).role() == Role.SELLING_POINT))).thenReturn(queued);
+        var header = new TaskResponse("gen_pair", TaskStatus.SUCCEEDED, 100, "2 张图片已保存", null, null,
+                now, now, null, GenerationMode.IMAGE_ONLY, null, null);
+        var brief = new Brief("p", "草莓", "ref", "/api/v1/materials/ref/file", "红色鲜果", List.of(
+                new Shot(Role.MAIN, "草莓鲜果盒", "", List.of(), null, null),
+                new Shot(Role.SELLING_POINT, "一盒 300 克", "300克/盒", List.of(new ConfirmedFact("42", "规格", "300克")), null, null)));
+        var pair = List.of(new Output(Role.MAIN, "main", "/api/v1/materials/main/file", "fixture", 10, 1200, 1200),
+                new Output(Role.SELLING_POINT, "selling", "/api/v1/materials/selling/file", "fixture", 12, 1200, 1600));
+        var result = new GenerationResult(List.of(new Candidate("pair", "", "", List.of(), null, pair)), List.of());
+        when(service.getTask("gen_pair")).thenReturn(header);
+        when(images.withImages(header)).thenReturn(new TaskResponse("gen_pair", header.status(), 100, header.stage(),
+                result, null, now, now, null, header.mode(), brief, 0));
+        mockMvc.perform(post("/api/v1/generation-tasks").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"productId":"p","mode":"IMAGE_ONLY","copyTone":"PROFESSIONAL","imageRatio":"SQUARE_1_1",
+                                 "referenceAssetId":"ref","imageDescription":"红色鲜果",
+                                 "imageShots":[{"role":"MAIN","title":"草莓鲜果盒","text":"","confirmedFactIds":[]},
+                                               {"role":"SELLING_POINT","title":"一盒 300 克","text":"300克/盒","confirmedFactIds":["42"]}]}
+                                """))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.taskId").value("gen_pair"));
+        mockMvc.perform(get("/api/v1/generation-tasks/gen_pair")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.imageInput.referenceAssetId").value("ref"))
+                .andExpect(jsonPath("$.imageInput.shots[1].role").value("SELLING_POINT"))
+                .andExpect(jsonPath("$.result.candidates[0].images[0].role").value("MAIN"))
+                .andExpect(jsonPath("$.result.candidates[0].images[1].role").value("SELLING_POINT"))
+                .andExpect(jsonPath("$.result.candidates[0].images[1].fileUrl").value("/api/v1/materials/selling/file"));
+        when(images.retry("gen_failed")).thenReturn(new CreateTaskResponse("gen_failed", TaskStatus.QUEUED, now));
+        mockMvc.perform(post("/api/v1/generation-tasks/gen_failed/retry-images"))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.taskId").value("gen_failed"));
+        when(images.analyze(any())).thenReturn(new Plan("红色鲜果", "自然光", List.of(
+                new PlanShot(Role.MAIN, "草莓鲜果盒", "", List.of(), null, null),
+                new PlanShot(Role.DETAIL, "果粒特写", "", List.of(), "侧光微距",
+                        new Focus(List.of(250, 300, 550, 700), "左耳机柄部侧面的圆孔"))), "qwen3-vl-flash"));
+        mockMvc.perform(post("/api/v1/product-images/analysis").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":\"p\",\"referenceAssetId\":\"ref\",\"description\":\"红色鲜果\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.shots[0].role").value("MAIN"))
+                .andExpect(jsonPath("$.shots[1].focus.box[2]").value(550))
+                .andExpect(jsonPath("$.shots[1].focus.subject").value("左耳机柄部侧面的圆孔"))
+                .andExpect(jsonPath("$.model").value("qwen3-vl-flash"));
+    }
 
+    @Test
+    void acceptsEveryModuleAtOnceAndPassesAFramedPartThrough() throws Exception {
+        // All ten modules may be planned in one task; a close-up keeps the part of the photo it zooms into.
+        when(images.create(argThat(r -> r.imageShots().size() == 10
+                && new Focus(List.of(250, 300, 550, 700), "左耳机柄部侧面的圆孔").equals(r.imageShots().get(3).focus()))))
+                .thenReturn(new CreateTaskResponse("gen_all", TaskStatus.QUEUED, OffsetDateTime.now()));
+        StringBuilder shots = new StringBuilder();
+        for (Role role : Role.values()) {
+            if (!shots.isEmpty()) shots.append(',');
+            shots.append("{\"role\":\"").append(role.name()).append("\",\"title\":\"标题\",\"confirmedFactIds\":[]");
+            if (role == Role.DETAIL) shots.append(",\"focus\":{\"box\":[250,300,550,700],\"subject\":\"左耳机柄部侧面的圆孔\"}");
+            shots.append('}');
+        }
+        mockMvc.perform(post("/api/v1/generation-tasks").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":\"p\",\"mode\":\"IMAGE_ONLY\",\"copyTone\":\"PROFESSIONAL\",\"imageRatio\":\"SQUARE_1_1\","
+                                + "\"referenceAssetId\":\"ref\",\"imageShots\":[" + shots + "]}"))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.taskId").value("gen_all"));
+    }
+
+    @Test
+    void rejectsModesThatAreNotImplemented() throws Exception {
         mockMvc.perform(post("/api/v1/generation-tasks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

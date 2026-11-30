@@ -4,11 +4,11 @@
 
 ## 接口
 
-- `GET /api/v1/materials?keyword=&status=ACTIVE&page=1&pageSize=20`：分页检索，状态支持 `ACTIVE`、`INACTIVE`、`ALL`。
+- `GET /api/v1/materials?keyword=&status=ACTIVE&productId=&page=1&pageSize=20` 支持按名称、状态和关联商品分页检索。状态可选 `ACTIVE`、`INACTIVE`、`ALL`。
 - `POST /api/v1/materials`：multipart/form-data，字段 `file`、`name`，可选 `productId`、`campaignId`、`tags`（JSON 数组）。仅支持 JPG、PNG、WebP、GIF，单文件最大 10 MB。
 - `GET /api/v1/materials/{assetId}/file`：读取图片预览。
 - `PUT /api/v1/materials/{assetId}`：更新名称、标签、商品/活動關联和状态。
 
-素材记录采用停用保留，不物理删除，避免数据库关联和文件清理不一致。
+`DELETE /api/v1/materials/{assetId}` 可删除未引用的素材。图片任务使用的原图和已保存的成图受外键保护，删除会返回 `409`。可停用素材，历史任务仍可加载原文件。
 
-数据库需先执行 `database/migrations/2026-11-09-marketing-assets.sql`。
+先应用[素材表迁移](../../database/migrations/2026-11-09-marketing-assets.sql)，再应用[图片任务迁移](../../database/migrations/2026-11-28-product-images.sql)。以 `APP_STORAGE_DIR` 记录的位置备份文件，同时备份数据库中的素材关联。

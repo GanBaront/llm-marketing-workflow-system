@@ -175,7 +175,7 @@ public class GenerationTaskRepository {
     @Transactional(readOnly = true)
     public TaskResponse findById(String taskId) {
         List<TaskHeader> headers = jdbc.query("""
-                SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at, workflow_trace
+                SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at, workflow_trace, mode
                 FROM generation_tasks
                 WHERE task_id = ?
                 """,
@@ -187,7 +187,8 @@ public class GenerationTaskRepository {
                         rs.getString("error_code"),
                         rs.getString("error_message"),
                         fromDatabaseTime(rs.getObject("created_at", LocalDateTime.class)),
-                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class)), rs.getString("workflow_trace")),
+                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class)), rs.getString("workflow_trace"),
+                        GenerationMode.valueOf(rs.getString("mode"))),
                 taskId);
         if (headers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "生成任务不存在");
@@ -204,7 +205,7 @@ public class GenerationTaskRepository {
                         rs.getString("copy_title"),
                         rs.getString("copy_body"),
                         readHashtags(rs.getString("hashtags")),
-                        rs.getString("image_url")),
+                        rs.getString("image_url"), null),
                 taskId);
         List<QualityCheck> checks = jdbc.query("""
                 SELECT name, passed, message
@@ -225,7 +226,7 @@ public class GenerationTaskRepository {
                 : new TaskError(header.errorCode(), header.errorMessage());
         return new TaskResponse(
                 header.taskId(), header.status(), header.progress(), header.stage(),
-                result, error, header.createdAt(), header.updatedAt(), readTrace(taskId, header.snapshot()));
+                result, error, header.createdAt(), header.updatedAt(), readTrace(taskId, header.snapshot()), header.mode(), null, null);
     }
 
     private String writeSnapshot(WorkflowSnapshot snapshot) {
@@ -325,5 +326,5 @@ public class GenerationTaskRepository {
             String errorMessage,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            String snapshot) {}
+            String snapshot, GenerationMode mode) {}
 }

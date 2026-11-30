@@ -5,6 +5,7 @@ import { ImagePlus } from 'lucide-vue-next'
 import { materialsApi, type Asset } from '../../shared/api/materials'
 
 const props = defineProps<{ productId?: string; campaignId?: string; disabled?: boolean }>()
+const emit = defineEmits<{ uploaded: [asset: Asset] }>()
 const uploading = ref(false)
 const error = ref('')
 const asset = ref<Asset>()
@@ -19,7 +20,10 @@ async function upload(event: Event) {
     return
   }
   uploading.value = true
-  try { asset.value = await materialsApi.upload(file, file.name, props.productId, props.campaignId) }
+  try {
+    asset.value = await materialsApi.upload(file, file.name, props.productId, props.campaignId)
+    emit('uploaded', asset.value)
+  }
   catch (e) { error.value = isAxiosError(e) && e.response?.data?.message || '上传失败，请重试。' }
   finally { uploading.value = false }
 }
