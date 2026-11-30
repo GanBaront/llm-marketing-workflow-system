@@ -27,14 +27,19 @@ function modelInput(image: ImageBitmap) {
   return new Tensor('float32', input, [1, 3, size, size])
 }
 
-async function applyMask(image: ImageBitmap, values: Float32Array) {
+async function applyMask(image: ImageBitmap, values: Float32Array, tighten: boolean) {
   let min = Infinity, max = -Infinity
   for (const value of values) { min = Math.min(value, min); max = Math.max(value, max) }
   if (!(max > min)) throw new Error('没有检测到清晰的主体，请更换图片。')
   const mask = new OffscreenCanvas(size, size)
   const ctx = mask.getContext('2d')!
   const alpha = ctx.createImageData(size, size)
-  for (let i = 0; i < plane; i++) alpha.data[i * 4 + 3] = 255 * (values[i] - min) / (max - min)
+  for (let i = 0; i < plane; i++) {
+    let coverage = (values[i] - min) / (max - min)
+    // 锐利: squaring the coverage narrows the soft transition, trading hair detail for a tighter edge.
+    if (tighten) coverage *= coverage
+    alpha.data[i * 4 + 3] = 255 * coverage
+  }
   ctx.putImageData(alpha, 0, 0)
   const output = new OffscreenCanvas(image.width, image.height)
   const draw = output.getContext('2d')!
@@ -45,10 +50,10 @@ async function applyMask(image: ImageBitmap, values: Float32Array) {
   return output.convertToBlob({ type: 'image/png' })
 }
 
-self.onmessage = async ({ data }: MessageEvent<File>) => {
+self.onmessage = async ({ data }: MessageEvent<{ file: File; edge?: 'smooth' | 'sharp' }>) => {
   let image: ImageBitmap | undefined
   try {
-    image = await createImageBitmap(data)
+    image = await createImageBitmap(data.file)
     if (image.width * image.height > 24_000_000) throw new Error('请使用 2400 万像素以内的图片。')
     if (!session) {
       self.postMessage({ status: '正在加载抠图模型…' })
@@ -59,7 +64,7 @@ self.onmessage = async ({ data }: MessageEvent<File>) => {
     const name = session.outputNames[0]
     try {
       const result = await session.run({ [session.inputNames[0]]: input }, [name])
-      try { self.postMessage({ png: await applyMask(image, result[name].data as Float32Array) }) }
+      try { self.postMessage({ png: await applyMask(image, result[name].data as Float32Array, data.edge === 'sharp') }) }
       finally { result[name].dispose() }
     } finally { input.dispose() }
   } catch (e) {

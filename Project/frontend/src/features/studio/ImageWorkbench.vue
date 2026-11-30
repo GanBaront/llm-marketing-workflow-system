@@ -3,14 +3,13 @@ import { computed, ref } from 'vue'
 import { Image as ImageIcon } from 'lucide-vue-next'
 import type { StudioTool } from './tools'
 import MaterialInput from './MaterialInput.vue'
-const props = defineProps<{ tool: Exclude<StudioTool, { key: 'copy' | 'cutout' | 'details' }> }>()
+const props = defineProps<{ tool: Exclude<StudioTool, { key: 'copy' | 'cutout' | 'details' | 'watermark' }> }>()
 const link = ref('')
 const validLink = computed(() => {
   try { return ['http:', 'https:'].includes(new URL(link.value).protocol) } catch { return false }
 })
-const outputs = computed(() =>
-  [props.tool.key === 'remix' ? '同品类宣传图' : props.tool.key === 'watermark' ? '去水印图片' : '精修成品'])
-const action = computed(() => ({ remix:'生成同品类宣传图', watermark:'一键去水印', retouch:'开始精修' })[props.tool.key])
+const outputs = computed(() => [props.tool.key === 'remix' ? '同品类宣传图' : '精修成品'])
+const action = computed(() => (props.tool.key === 'remix' ? '生成同品类宣传图' : '开始精修'))
 </script>
 <template>
   <section class="image-tool">
