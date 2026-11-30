@@ -8,12 +8,11 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import httpx
 
+from .chat_models import invoke_vision
 from .image_layout import ImageProblem
 
 
 IMAGE_MODEL = "qwen-image-3.0-pro"
-# Model the analysis step uses to look at the photo; qwen3-vl-flash is not offered in Bailian workspaces.
-DEFAULT_VISION_MODEL = "qwen3-vl-plus"
 MAX_DOWNLOAD = 36 * 1024 * 1024
 
 
@@ -228,8 +227,8 @@ def plan_shots(raw, allowed_ids, wanted=None, size=None) -> list[dict]:
 def analyze_photo(source: str, product_name: str = "", facts=(), user_description: str = "", roles=None,
                   size=None) -> dict:
     """Looks at the photo and proposes one shot per selected module. `size` is the photo's pixel size as sent;
-    with it, close-up modules also get the part of the product they zoom into."""
-    model = os.getenv("DASHSCOPE_VISION_MODEL", "").strip() or DEFAULT_VISION_MODEL
+    with it, close-up modules also get the part of the product they zoom into. The photo itself goes to the
+    vision model through LangChain (chat_models.invoke_vision)."""
     # The HTTP endpoint passes pydantic ConfirmedFact models; tests and other callers may pass plain dicts.
     facts = [fact if isinstance(fact, dict) else fact.model_dump() for fact in facts]
     fact_lines = "；".join(f"id {fact['id']}：{fact['name']} {fact['value']}" for fact in facts) or "未提供"
@@ -268,10 +267,8 @@ def analyze_photo(source: str, product_name: str = "", facts=(), user_descriptio
                     "composition 是该图的构图要求，例如场景与视角，不超过 40 字；各图取景要有明显区别，信息类模块写清留白位置。"
                     f"{focus_rule}"
                     f"已确认资料：{fact_lines}。")
-    result = call_bailian("chat/completions", {"model": model, "max_tokens": 3200, "messages": [{"role": "user", "content": [
-        {"type": "image_url", "image_url": {"url": source}}, {"type": "text", "text": instructions}]}]}, timeout=180)
     try:
-        content = result["choices"][0]["message"]["content"].strip()
+        content, model = invoke_vision(source, instructions)
         if content.startswith("```"):
             content = "\n".join(content.splitlines()[1:-1])
         data = json.loads(content)
@@ -279,5 +276,7 @@ def analyze_photo(source: str, product_name: str = "", facts=(), user_descriptio
             raise ValueError("missing observation")
         return {"description": data["description"].strip()[:1000], "composition": data["composition"].strip()[:200],
                 "shots": plan_shots(data.get("shots"), [fact["id"] for fact in facts], roles, size), "model": model}
+    except ImageProblem:
+        raise
     except (ValueError, AttributeError, KeyError, TypeError, IndexError) as error:
         raise ImageProblem("VISION_INVALID_OUTPUT", "原图分析未返回可确认的描述和出图方案，请重试或手动填写。") from error

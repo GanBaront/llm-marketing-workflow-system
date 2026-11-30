@@ -8,7 +8,7 @@ import httpx
 from fastapi.testclient import TestClient
 from PIL import Image, ImageFont
 
-from app import bailian_images, product_images
+from app import bailian_images, chat_models, product_images
 from app.image_layout import ImageProblem
 from app.main import app
 from app.product_images import ImageRequest, reference_url, render_image
@@ -112,19 +112,20 @@ class ProductImageTests(unittest.TestCase):
                    '{"role":"MAIN","title":"D1 耳机","text":"","fact_ids":["4"]},'
                    '{"role":"UNKNOWN","title":"无效","text":"","fact_ids":[]}]}')
         facts = [dict(id="4", name="Port", value="USB-C")]
-        with patch.object(bailian_images, "call_bailian", return_value={"choices": [{"message": {"content": "```json\n" + message + "\n```"}}]}) as call:
+        with patch.object(bailian_images, "invoke_vision",
+                          return_value=("```json\n" + message + "\n```", chat_models.DEFAULT_VISION_MODEL)) as invoke:
             result = bailian_images.analyze_photo(reference_url(self.request.reference), "D1", facts)
         self.assertEqual({"description", "composition", "shots", "model"}, result.keys())
         self.assertEqual(["MAIN", "SCENE"], [shot["role"] for shot in result["shots"]])
         self.assertEqual(["4"], result["shots"][1]["fact_ids"])
-        self.assertEqual(bailian_images.DEFAULT_VISION_MODEL, result["model"])
-        self.assertIn("id 4：Port USB-C", call.call_args.args[1]["messages"][0]["content"][1]["text"])
+        self.assertEqual(chat_models.DEFAULT_VISION_MODEL, result["model"])
+        self.assertIn("id 4：Port USB-C", invoke.call_args.args[1])
 
     def test_analysis_without_a_usable_plan_is_reported(self):
         for message in ('{"description":"Black case","composition":"x","shots":[]}',
                         '{"description":"Black case","composition":"x","shots":"none"}',
                         '{"description":"","composition":"x","shots":[]}'):
-            with patch.object(bailian_images, "call_bailian", return_value={"choices": [{"message": {"content": message}}]}):
+            with patch.object(bailian_images, "invoke_vision", return_value=(message, "test-vision")):
                 with self.assertRaises(ImageProblem) as caught:
                     bailian_images.analyze_photo(reference_url(self.request.reference), "D1", [])
             self.assertEqual("VISION_INVALID_OUTPUT", caught.exception.code)
@@ -137,12 +138,11 @@ class ProductImageTests(unittest.TestCase):
                                                   description="草莓500g",
                                                   facts=[ConfirmedFact(id="1", name="规格", value="300克/盒"),
                                                          ConfirmedFact(id="2", name="储存条件", value="2–8℃冷藏")])
-        with patch.object(bailian_images, "call_bailian",
-                          return_value={"choices": [{"message": {"content": message}}]}) as call:
+        with patch.object(bailian_images, "invoke_vision", return_value=(message, "test-vision")) as invoke:
             result = product_images.analyze(analysis)
-        prompt_text = call.call_args.args[1]["messages"][0]["content"][1]["text"]
-        self.assertIn("id 1：规格 300克/盒", prompt_text)
-        self.assertIn("商家对商品的描述：草莓500g", prompt_text)
+        instructions = invoke.call_args.args[1]
+        self.assertIn("id 1：规格 300克/盒", instructions)
+        self.assertIn("商家对商品的描述：草莓500g", instructions)
         self.assertEqual(["1", "2"], result["shots"][0]["fact_ids"])
 
     def test_selected_modules_decide_what_the_plan_covers_and_in_which_order(self):
@@ -150,11 +150,10 @@ class ProductImageTests(unittest.TestCase):
                    '{"role":"DETAIL","title":"籽粒特写","text":"","fact_ids":[],"composition":"微距"},'
                    '{"role":"SPEC","title":"规格一览","text":"300克/盒","fact_ids":["1"],"composition":"正面平视"}]}')
         facts = [ConfirmedFact(id="1", name="规格", value="300克/盒")]
-        with patch.object(bailian_images, "call_bailian",
-                          return_value={"choices": [{"message": {"content": message}}]}) as call:
+        with patch.object(bailian_images, "invoke_vision", return_value=(message, "test-vision")) as invoke:
             result = bailian_images.analyze_photo(reference_url(self.request.reference), "草莓", facts, "草莓500g",
                                                   roles=["SPEC", "SCENE", "DETAIL"])
-        instructions = call.call_args.args[1]["messages"][0]["content"][1]["text"]
+        instructions = invoke.call_args.args[1]
         self.assertIn("必须且只包含以下 3 个模块", instructions)
         self.assertEqual(["SPEC", "SCENE", "DETAIL"], [shot["role"] for shot in result["shots"]])
         self.assertEqual(["300克/盒"], [shot["text"] for shot in result["shots"] if shot["role"] == "SPEC"])
@@ -171,8 +170,8 @@ class ProductImageTests(unittest.TestCase):
         self.assertEqual(["1"], plan[0]["fact_ids"])
 
     def test_plan_without_any_selected_module_is_still_reported(self):
-        with patch.object(bailian_images, "call_bailian",
-                          return_value={"choices": [{"message": {"content": '{"description":"x","composition":"y","shots":[]}'}}]}):
+        with patch.object(bailian_images, "invoke_vision",
+                          return_value=('{"description":"x","composition":"y","shots":[]}', "test-vision")):
             with self.assertRaises(ImageProblem) as caught:
                 bailian_images.analyze_photo(reference_url(self.request.reference), "D1", [], roles=["SCENE"])
         self.assertEqual("VISION_INVALID_OUTPUT", caught.exception.code)
@@ -249,11 +248,10 @@ class ProductImageTests(unittest.TestCase):
                    '{"role":"SELLING_POINT","title":"卖点","text":"","fact_ids":[],"composition":"x","focus":null},'
                    '{"role":"SCENE","title":"场景","text":"","fact_ids":[],"composition":"x",'
                    '"focus":{"box":[0,0,500,500],"subject":"不应保留"}}]}')
-        reply = {"choices": [{"message": {"content": message}}]}
-        with patch.object(bailian_images, "call_bailian", return_value=reply) as call:
+        with patch.object(bailian_images, "invoke_vision", return_value=(message, "test-vision")) as invoke:
             result = bailian_images.analyze_photo(reference_url(self.request.reference), "D1", [],
                                                   roles=["DETAIL", "SELLING_POINT", "SCENE"], size=(2000, 1500))
-        instructions = call.call_args.args[1]["messages"][0]["content"][1]["text"]
+        instructions = invoke.call_args.args[1]
         self.assertIn("宽 2000 高 1500 像素", instructions)
         self.assertIn("DETAIL、SELLING_POINT 是近景模块", instructions)
         # Pixels of the analysed photo come back as thousandths of its width and height.
@@ -276,7 +274,7 @@ class ProductImageTests(unittest.TestCase):
         message = ('{"description":"Black case","composition":"x","shots":['
                    '{"role":"DETAIL","title":"柄部圆孔","text":"","fact_ids":[],"composition":"侧光微距",'
                    '"focus":{"box":[10,8,50,40],"subject":"圆孔"}}]}')
-        with patch.object(bailian_images, "call_bailian", return_value={"choices": [{"message": {"content": message}}]}):
+        with patch.object(bailian_images, "invoke_vision", return_value=(message, "test-vision")):
             result = product_images.analyze(product_images.AnalysisRequest(reference=self.request.reference,
                                                                            product_name="D1", roles=["DETAIL"]))
         # The 100 × 80 test photo is what the analysis looked at, so its pixel box converts against that size.
