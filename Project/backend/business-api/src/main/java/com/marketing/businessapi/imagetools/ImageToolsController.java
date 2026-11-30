@@ -1,8 +1,8 @@
 package com.marketing.businessapi.imagetools;
 
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;
-import com.marketing.businessapi.imagetools.ImageToolsModels.Erased;
-import com.marketing.businessapi.imagetools.ImageToolsModels.EraseRequest;
+import com.marketing.businessapi.imagetools.ImageToolsModels.EditedPhoto;
+import com.marketing.businessapi.imagetools.ImageToolsModels.PhotoRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,8 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Base64;
 import java.util.Set;
 
-/** Tool workbenches (去水印 etc.) that run on a photo the merchant picked locally, without a product record.
- *  The image model identifies and erases the overlays itself; the workbench only uploads the photo. */
+/** Tool workbenches (去除水印, 产品精修 …) that run on a photo the merchant picked locally, without a product
+ *  record. The image model identifies the overlays or flaws itself; the workbench only uploads the photo and
+ *  waits for the edited answer. */
 @RestController
 @RequestMapping("/api/v1/image-tools")
 public class ImageToolsController {
@@ -29,13 +30,22 @@ public class ImageToolsController {
     }
 
     @PostMapping("/watermark-erase")
-    public Erased eraseWatermarks(@RequestBody EraseRequest request) {
+    public EditedPhoto eraseWatermarks(@RequestBody PhotoRequest request) {
+        return runTool(request, ai::eraseWatermarks);
+    }
+
+    @PostMapping("/product-retouch")
+    public EditedPhoto retouchProduct(@RequestBody PhotoRequest request) {
+        return runTool(request, ai::retouchProduct);
+    }
+
+    private EditedPhoto runTool(PhotoRequest request, java.util.function.Function<String, EditedPhoto> tool) {
         String image = validImage(request.image(), request.mimeType());
         try {
-            Erased erased = ai.eraseWatermarks(image);
-            if (erased.jpeg() == null || erased.jpeg().length() < 4)
+            EditedPhoto edited = tool.apply(image);
+            if (edited.jpeg() == null || edited.jpeg().length() < 4)
                 throw new AiOrchestratorException("IMAGE_INVALID", "图像服务没有返回有效图片。");
-            return erased;
+            return edited;
         } catch (AiOrchestratorException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
         }

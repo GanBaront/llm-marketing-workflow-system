@@ -2,7 +2,7 @@ package com.marketing.businessapi.imagetools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;
-import com.marketing.businessapi.imagetools.ImageToolsModels.Erased;
+import com.marketing.businessapi.imagetools.ImageToolsModels.EditedPhoto;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -15,8 +15,8 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Forwards tool photos to the AI orchestrator's watermark removal: one instruction-based edit by the image
- *  model, which needs the same long timeout as rendered posters. */
+/** Forwards tool photos to the AI orchestrator's one-shot photo tools (watermark removal, product retouching):
+ *  instruction-based edits by the image model, which need the same long timeout as rendered posters. */
 @Component
 public class ImageToolsOrchestratorClient {
     private final RestClient client;
@@ -34,10 +34,18 @@ public class ImageToolsOrchestratorClient {
         this.client = builder.baseUrl(base).requestFactory(transport).build();
     }
 
-    public Erased eraseWatermarks(String imageBase64) {
+    public EditedPhoto eraseWatermarks(String imageBase64) {
+        return postPhoto("watermark-erase", imageBase64);
+    }
+
+    public EditedPhoto retouchProduct(String imageBase64) {
+        return postPhoto("product-retouch", imageBase64);
+    }
+
+    private EditedPhoto postPhoto(String endpoint, String imageBase64) {
         var body = new LinkedHashMap<String, Object>();
         body.put("reference", imageBase64);
-        return post("watermark-erase", body, Erased.class);
+        return post(endpoint, body, EditedPhoto.class);
     }
 
     private <T> T post(String endpoint, Object body, Class<T> type) {

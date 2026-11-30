@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .schemas import CopyGenerationRequest, CopyGenerationResponse
 from .workflow import run_copy_workflow
-from . import product_images, watermarks
+from . import product_images, product_retouch, watermarks
 from .image_layout import ImageProblem
 
 app = FastAPI(title="Marketing AI Orchestrator", version="0.1.0")
@@ -17,7 +17,7 @@ MAX_REQUEST_BYTES = 256 * 1024
 @app.middleware("http")
 async def limit_internal_request_size(request: Request, call_next):
     if request.url.path.startswith("/internal/v1/generation/"):
-        limit = 4 * 1024 * 1024 if request.url.path.endswith("/watermark-erase") else (
+        limit = 4 * 1024 * 1024 if request.url.path.endswith(("/watermark-erase", "/product-retouch")) else (
             15 * 1024 * 1024 if request.url.path.endswith(("/product-image", "/image-analysis")) else MAX_REQUEST_BYTES)
         content_length = request.headers.get("content-length")
         if content_length and (not content_length.isdigit() or int(content_length) > limit):
@@ -67,3 +67,8 @@ def analyze_product(request: product_images.AnalysisRequest):
 @app.post("/internal/v1/generation/watermark-erase", dependencies=[Depends(require_internal_token)])
 def erase_marks(request: watermarks.EraseRequest):
     return watermarks.erase(request)
+
+
+@app.post("/internal/v1/generation/product-retouch", dependencies=[Depends(require_internal_token)])
+def retouch_product(request: product_retouch.RetouchRequest):
+    return product_retouch.retouch(request)

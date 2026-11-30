@@ -2,8 +2,44 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { Image as ImageIcon, Sparkles, Upload } from 'lucide-vue-next'
-import { imageToolsApi } from '../../shared/api/imageTools'
+import { imageToolsApi, type EditedPhoto } from '../../shared/api/imageTools'
 import ComparePreview from './ComparePreview.vue'
+
+/** Shared workbench for the one-shot photo tools (去除水印, 产品精修): upload a local photo, one click sends
+ *  it to the image model, which identifies the overlays or flaws itself and answers with the edited photo.
+ *  The two tools differ only in copy and in which endpoint their photo goes to. */
+type ToolKind = 'watermark' | 'retouch'
+
+const props = defineProps<{ kind: ToolKind }>()
+
+const CONFIGS = {
+  watermark: {
+    title: '去除水印',
+    lead: '上传商品图片，AI 自动识别并擦除画面中的宣传文字、水印、品牌名、LOGO 贴、角标等叠加元素，用周围纹理自然补全。',
+    action: '开始擦除',
+    redoAction: '重新擦除',
+    fileLabel: '上传待擦除图片',
+    desc: '点击「开始擦除」后，AI 生图模型会自动找出画面里的宣传标题、说明文字、促销文字、水印（含平铺水印）、品牌名、LOGO 贴、角标并擦除，用周围纹理自然补全；商品主体、包装原有文字和构图保持不变。全程约需 1–2 分钟。',
+    soloHint: '点击「开始擦除」，AI 将自动识别并擦除水印与宣传文字',
+    resultLabel: '擦除结果',
+    downloadSuffix: '-去水印.jpg',
+    run: (image: string, mimeType: string) => imageToolsApi.eraseWatermarks(image, mimeType),
+  },
+  retouch: {
+    title: '产品精修',
+    lead: '上传商品图片，AI 修复锈迹、污渍、划痕与磨损，提升光照层次、材质质感与细节锐度，商品外观配色完全不变。',
+    action: '开始精修',
+    redoAction: '重新精修',
+    fileLabel: '上传待精修商品图',
+    desc: '点击「开始精修」后，AI 生图模型会提升光照层次与通透感，修复斑驳锈迹、污渍、划痕与磨损，强化材质质感与细节锐度，让商品呈现干净崭新的货架状态；商品外观造型、整体配色与构图保持不变。全程约需 1–2 分钟。',
+    soloHint: '点击「开始精修」，AI 将修复瑕疵并呈现干净质感',
+    resultLabel: '精修结果',
+    downloadSuffix: '-精修.jpg',
+    run: (image: string, mimeType: string) => imageToolsApi.retouchProduct(image, mimeType),
+  },
+} as const
+
+const config = computed(() => CONFIGS[props.kind])
 
 const file = ref<File>()
 const originalUrl = ref('')
@@ -69,21 +105,20 @@ async function downscaled(source: File): Promise<{ image: string; mimeType: stri
   return { image: url.slice(url.indexOf(',') + 1), mimeType: 'image/jpeg' }
 }
 
-/** The erase itself is an instruction-based edit by the image model, which finds the overlays itself. */
 async function erase() {
   if (!file.value || !canErase.value) return
   error.value = ''
   clearResult()
   erasing.value = true
-  eraseStatus.value = 'AI 生图擦除中，约需 1–2 分钟，请稍候…'
+  eraseStatus.value = 'AI 生图处理中，约需 1–2 分钟，请稍候…'
   try {
     const { image, mimeType } = await downscaled(file.value)
-    const result = await imageToolsApi.eraseWatermarks(image, mimeType)
+    const result: EditedPhoto = await config.value.run(image, mimeType)
     const blob = await (await fetch(`data:image/jpeg;base64,${result.jpeg}`)).blob()
     resultUrl.value = URL.createObjectURL(blob)
   } catch (e) {
     fail(isAxiosError(e) && typeof e.response?.data?.message === 'string'
-      ? e.response.data.message : 'AI 擦除失败，请稍后重试。')
+      ? e.response.data.message : 'AI 处理失败，请稍后重试。')
   } finally {
     eraseStatus.value = ''
     erasing.value = false
@@ -95,7 +130,7 @@ function fail(message: string) {
 }
 
 const downloadName = computed(() =>
-  (file.value?.name.replace(/\.[^.]+$/, '') || '擦除结果') + '-去水印.jpg')
+  (file.value?.name.replace(/\.[^.]+$/, '') || '处理结果') + config.value.downloadSuffix)
 
 onBeforeUnmount(() => {
   clearResult()
@@ -104,12 +139,12 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="workbench">
-    <h1>去除水印</h1>
-    <p class="lead">上传商品图片，AI 自动识别并擦除画面中的宣传文字、水印、品牌名、LOGO 贴、角标等叠加元素，用周围纹理自然补全。</p>
+    <h1>{{ config.title }}</h1>
+    <p class="lead">{{ config.lead }}</p>
     <div class="columns">
       <section class="panel inputs">
         <h2><span class="step">1</span>上传图片</h2>
-        <div class="field-label"><span class="required">*</span>上传待擦除图片<small>最多 1 张</small></div>
+        <div class="field-label"><span class="required">*</span>{{ config.fileLabel }}<small>最多 1 张</small></div>
         <label class="dropzone" @dragover.prevent @drop.prevent="onDrop">
           <template v-if="!originalUrl">
             <Upload :size="22"/>
@@ -117,16 +152,16 @@ onBeforeUnmount(() => {
             <span class="state">未上传</span>
           </template>
           <template v-else>
-            <img class="thumb" :src="originalUrl" alt="待擦除图片预览">
+            <img class="thumb" :src="originalUrl" alt="待处理图片预览">
             <strong>点击或拖拽更换图片</strong>
             <span class="state">{{ file?.name }}</span>
           </template>
-          <input type="file" aria-label="上传待擦除图片" accept="image/jpeg,image/png,image/webp" @change="onInput">
+          <input type="file" aria-label="上传待处理图片" accept="image/jpeg,image/png,image/webp" @change="onInput">
         </label>
-        <p class="desc">点击「开始擦除」后，AI 生图模型会自动找出画面里的宣传标题、说明文字、促销文字、水印（含平铺水印）、品牌名、LOGO 贴、角标并擦除，用周围纹理自然补全；商品主体、包装原有文字和构图保持不变。全程约需 1–2 分钟。</p>
+        <p class="desc">{{ config.desc }}</p>
 
         <el-button type="primary" class="start" :disabled="!canErase" :loading="erasing" @click="erase">
-          <Sparkles v-if="!erasing" :size="15"/>{{ resultUrl ? '重新擦除' : '开始擦除' }}
+          <Sparkles v-if="!erasing" :size="15"/>{{ resultUrl ? config.redoAction : config.action }}
         </el-button>
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="eraseStatus" role="status">{{ eraseStatus }}</p>
@@ -135,28 +170,28 @@ onBeforeUnmount(() => {
       <section class="panel preview" aria-live="polite">
         <div class="preview-head">
           <h2>效果图预览</h2>
-          <span v-if="erasing" class="pill">AI 擦除中…</span>
+          <span v-if="erasing" class="pill">AI 处理中…</span>
           <span v-else-if="resultUrl" class="pill muted">拖动竖线对比原图与效果</span>
         </div>
 
         <ComparePreview v-if="resultUrl && ratio" :original="originalUrl" :result="resultUrl"/>
 
         <div v-else-if="originalUrl && ratio" class="solo">
-          <img :src="originalUrl" alt="待擦除的原图">
-          <span class="pill muted">点击「开始擦除」，AI 将自动识别并擦除水印与宣传文字</span>
+          <img :src="originalUrl" alt="待处理的原图">
+          <span class="pill muted">{{ config.soloHint }}</span>
         </div>
 
         <div v-else-if="originalUrl" class="solo">
-          <img :src="originalUrl" alt="待擦除的原图">
+          <img :src="originalUrl" alt="待处理的原图">
         </div>
 
         <div v-else class="empty">
           <ImageIcon :size="32"/>
-          <p>上传图片并点击「开始擦除」，<br>去水印的图片会显示在这里，可拖动竖线对比原图与效果。</p>
+          <p>上传图片并点击开始按钮，<br>处理后的图片会显示在这里，可拖动竖线对比原图与效果。</p>
         </div>
 
         <div v-if="resultUrl" class="result-bar">
-          <span class="result-label">擦除结果<small>{{ file?.name }}</small></span>
+          <span class="result-label">{{ config.resultLabel }}<small>{{ file?.name }}</small></span>
           <a :href="resultUrl" :download="downloadName" :title="downloadName">下载</a>
         </div>
       </section>

@@ -108,6 +108,15 @@ NO_TEXT = "画面中不要出现任何文字、水印、logo、促销标签或�
 NEGATIVE_PROMPT = "文字, 水印, logo, 促销标签, 边框, 多个商品, 变形的商品"
 
 
+def canvas_for_ratio(ratio: float) -> str:
+    """The model takes a few fixed canvas sizes; the closest to the photo's own ratio keeps the composition."""
+    if ratio >= 1.15:
+        return "1472x1104"
+    if ratio <= 0.87:
+        return "1104x1472"
+    return "1328x1328"
+
+
 def generate_photo(source: str, request, closeup: str | None = None) -> tuple[bytes, str]:
     """Renders one shot. `source` is the photo the model edits; when it is a crop of the photo, `closeup` names the part
     it shows and the prompt asks for a macro shot of that part instead of the whole product."""

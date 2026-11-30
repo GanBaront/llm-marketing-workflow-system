@@ -21,16 +21,6 @@ class EraseRequest(BaseModel):
 
 ERASE_NEGATIVE = "变形的商品, 多个商品, 模糊, 低画质, 改变构图"
 
-
-def erase_size(ratio: float) -> str:
-    """The model takes a few fixed canvas sizes; the closest to the photo's own ratio keeps the composition."""
-    if ratio >= 1.15:
-        return "1472x1104"
-    if ratio <= 0.87:
-        return "1104x1472"
-    return "1328x1328"
-
-
 ERASE_PROMPT = (
     "自动识别参考图中所有后期叠加的营销元素——宣传标题、说明文字、促销文字、水印（包括半透明平铺水印）、"
     "品牌名、LOGO 贴、角标、字幕条、引导线和标注气泡——并把它们从画面里完全擦除。"
@@ -44,7 +34,7 @@ ERASE_PROMPT = (
 def erase(request: EraseRequest) -> dict:
     photo = reference_photo(request.reference)
     body = {"model": bailian_images.IMAGE_MODEL, "image": jpeg_url(photo),
-            "prompt": ERASE_PROMPT, "size": erase_size(photo.width / photo.height),
+            "prompt": ERASE_PROMPT, "size": bailian_images.canvas_for_ratio(photo.width / photo.height),
             "n": 1, "response_format": "url", "negative_prompt": ERASE_NEGATIVE}
     result = bailian_images.call_bailian("images/generations", body, timeout=300)
     try:

@@ -2,7 +2,7 @@ package com.marketing.businessapi.imagetools;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;
-import com.marketing.businessapi.imagetools.ImageToolsModels.Erased;
+import com.marketing.businessapi.imagetools.ImageToolsModels.EditedPhoto;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -25,8 +25,8 @@ class ImageToolsControllerTest {
     @MockitoBean ImageToolsOrchestratorClient ai;
 
     @Test
-    void eraseReturnsTheEditedPhotoFromTheImageModel() throws Exception {
-        when(ai.eraseWatermarks(eq("aGVsbG8="))).thenReturn(new Erased("aGVsbG8=", "qwen-image-3.0-pro", 1328, 1328));
+    void watermarkEraseReturnsTheEditedPhotoFromTheImageModel() throws Exception {
+        when(ai.eraseWatermarks(eq("aGVsbG8="))).thenReturn(new EditedPhoto("aGVsbG8=", "qwen-image-3.0-pro", 1328, 1328));
         mockMvc.perform(post("/api/v1/image-tools/watermark-erase")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"image\":\"aGVsbG8=\",\"mimeType\":\"image/jpeg\"}"))
@@ -37,29 +37,41 @@ class ImageToolsControllerTest {
     }
 
     @Test
-    void eraseRejectsUnsupportedMimeTypesAndUndecodablePayloads() throws Exception {
-        when(ai.eraseWatermarks(anyString())).thenReturn(new Erased("aGVsbG8=", "m", 10, 10));
-        mockMvc.perform(post("/api/v1/image-tools/watermark-erase")
+    void retouchReturnsTheEditedPhotoFromTheImageModel() throws Exception {
+        when(ai.retouchProduct(eq("aGVsbG8="))).thenReturn(new EditedPhoto("aGVsbG8=", "qwen-image-3.0-pro", 1472, 1104));
+        mockMvc.perform(post("/api/v1/image-tools/product-retouch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"image\":\"aGVsbG8=\",\"mimeType\":\"image/jpeg\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jpeg").value("aGVsbG8="))
+                .andExpect(jsonPath("$.height").value(1104))
+                .andExpect(jsonPath("$.model").value("qwen-image-3.0-pro"));
+    }
+
+    @Test
+    void rejectsUnsupportedMimeTypesAndUndecodablePayloads() throws Exception {
+        when(ai.retouchProduct(anyString())).thenReturn(new EditedPhoto("aGVsbG8=", "m", 10, 10));
+        mockMvc.perform(post("/api/v1/image-tools/product-retouch")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"image\":\"aGVsbG8=\",\"mimeType\":\"image/gif\"}"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(post("/api/v1/image-tools/watermark-erase")
+        mockMvc.perform(post("/api/v1/image-tools/product-retouch")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"image\":\"不是 base64\",\"mimeType\":\"image/png\"}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void eraseRejectsOversizedPhotosBeforeForwarding() throws Exception {
+    void rejectsOversizedPhotosBeforeForwarding() throws Exception {
         String big = "A".repeat((ImageToolsController.MAX_IMAGE_BYTES / 3) * 4 + 8);
-        mockMvc.perform(post("/api/v1/image-tools/watermark-erase")
+        mockMvc.perform(post("/api/v1/image-tools/product-retouch")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"image\":\"" + big + "\",\"mimeType\":\"image/png\"}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void eraseReportsAiServiceProblemsAsUnavailable() throws Exception {
+    void reportsAiServiceProblemsAsUnavailable() throws Exception {
         when(ai.eraseWatermarks(eq("aGVsbG8=")))
                 .thenThrow(new AiOrchestratorException("IMAGE_TIMEOUT", "百炼模型响应超时，请稍后重试。"));
         mockMvc.perform(post("/api/v1/image-tools/watermark-erase")

@@ -2,31 +2,25 @@
 import { computed, ref } from 'vue'
 import { Image as ImageIcon } from 'lucide-vue-next'
 import type { StudioTool } from './tools'
-import MaterialInput from './MaterialInput.vue'
-const props = defineProps<{ tool: Exclude<StudioTool, { key: 'copy' | 'cutout' | 'details' | 'watermark' }> }>()
+defineProps<{ tool: Exclude<StudioTool, { key: 'copy' | 'cutout' | 'details' | 'watermark' | 'retouch' }> }>()
 const link = ref('')
 const validLink = computed(() => {
   try { return ['http:', 'https:'].includes(new URL(link.value).protocol) } catch { return false }
 })
-const outputs = computed(() => [props.tool.key === 'remix' ? '同品类宣传图' : '精修成品'])
-const action = computed(() => (props.tool.key === 'remix' ? '生成同品类宣传图' : '开始精修'))
 </script>
 <template>
   <section class="image-tool">
     <h1>{{ tool.title }}</h1><p>{{ tool.description }}</p>
     <div class="columns">
-      <section class="pane"><h2>{{ tool.key === 'remix' ? '参考商品' : '商品原图' }}</h2>
-        <template v-if="tool.key === 'remix'">
-          <label for="reference-url">爆款商品链接</label>
-          <input id="reference-url" type="url" v-model.trim="link" placeholder="https://" :aria-invalid="!!link && !validLink">
-          <small v-if="link && !validLink" role="alert">请输入完整的 HTTP 或 HTTPS 商品链接。</small>
-        </template>
-        <MaterialInput v-else />
-        <p class="status" role="status">{{ tool.key === 'remix' ? '链接解析和宣传图生成服务待接入。' : '图片编辑服务待接入，已上传的原图可在素材管理中查看。' }}</p>
-        <div class="actions"><button disabled>{{ action }}</button></div>
+      <section class="pane"><h2>参考商品</h2>
+        <label for="reference-url">爆款商品链接</label>
+        <input id="reference-url" type="url" v-model.trim="link" placeholder="https://" :aria-invalid="!!link && !validLink">
+        <small v-if="link && !validLink" role="alert">请输入完整的 HTTP 或 HTTPS 商品链接。</small>
+        <p class="status" role="status">链接解析和宣传图生成服务待接入。</p>
+        <div class="actions"><button disabled>生成同品类宣传图</button></div>
       </section>
       <section class="pane"><h2>输出预览</h2>
-        <div class="outputs"><div v-for="output in outputs" :key="output"><ImageIcon :size="27"/><strong>{{ output }}</strong><small>暂无结果</small></div></div>
+        <div class="outputs"><div><ImageIcon :size="27"/><strong>同品类宣传图</strong><small>暂无结果</small></div></div>
       </section>
     </div>
   </section>
