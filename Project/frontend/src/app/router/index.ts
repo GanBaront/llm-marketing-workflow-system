@@ -18,18 +18,16 @@ const router = createRouter({
       alias: '/generation',
       name: 'generation',
       component: () => import('../../features/generation/GenerationWorkbench.vue'),
-      meta: { title: '营销文案', section: 'AI 内容生成' },
+      meta: { title: '宣传文案', section: 'AI 内容生成' },
     },
     ...studioTools.filter(tool => tool.key !== 'copy').map(tool => ({
       path: toolPath(tool), component: tool.key === 'cutout'
         ? () => import('../../features/studio/CutoutWorkbench.vue')
         : tool.key === 'details' ? () => import('../../features/studio/ProductImageWorkbench.vue')
-        : tool.key === 'watermark' || tool.key === 'retouch'
-          ? () => import('../../features/studio/PhotoEditWorkbench.vue')
-          : () => import('../../features/studio/ImageWorkbench.vue'),
-      props: tool.key === 'cutout' || tool.key === 'details' ? false
-        : tool.key === 'watermark' || tool.key === 'retouch' ? { kind: tool.key }
-        : { tool },
+        : tool.key === 'remix' ? () => import('../../features/studio/RemixWorkbench.vue')
+          : () => import('../../features/studio/PhotoEditWorkbench.vue'),
+      props: tool.key === 'cutout' || tool.key === 'details' || tool.key === 'remix' ? false
+        : { kind: tool.key },
       meta: { title: tool.title, section: 'AI 内容生成' },
     })),
     {

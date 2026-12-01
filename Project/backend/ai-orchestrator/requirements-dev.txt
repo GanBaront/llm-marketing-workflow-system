@@ -1,2 +1,3 @@
 -r requirements.txt
 httpx>=0.27,<1.0
+- Optional: playwright>=1.49 (+ chromium via 'python -m playwright install chromium') enables product-link parsing of script-driven storefronts (Taobao, Tmall, JD...)

@@ -82,7 +82,7 @@ onMounted(() => { void Promise.all([load(), loadProducts()]) })
 <template>
   <div class="campaign-page">
     <header class="page-heading">
-      <div><span class="eyebrow">活动策划</span><h1>营销活动</h1><p>围绕商品设置目标、客群和渠道，从活动直接生成营销文案。</p></div>
+      <div><span class="eyebrow">活动策划</span><h1>营销活动</h1><p>围绕商品设置目标、客群和渠道，从活动直接生成宣传文案。</p></div>
       <el-button type="primary" @click="openCreate"><Plus :size="16" />创建活动</el-button>
     </header>
 

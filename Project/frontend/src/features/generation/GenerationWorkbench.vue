@@ -65,7 +65,7 @@ onMounted(loadProducts)
   <div class="page-wrap">
     <header class="page-heading">
       <div>
-        <h1>营销文案</h1>
+        <h1>宣传文案</h1>
         <p>上传商品物料，选择目标平台，在右侧生成和复制文案。</p>
       </div>
     </header>
@@ -162,7 +162,7 @@ onMounted(loadProducts)
         >
           <el-icon v-if="isBusy" class="is-loading"><RefreshCw :size="16" /></el-icon>
           <Sparkles v-else :size="16" />
-          {{ submitting ? '正在提交…' : polling ? '正在查询任务…' : task?.status === 'SUCCEEDED' ? '重新生成营销文案' : '一键生成营销文案' }}
+          {{ submitting ? '正在提交…' : polling ? '正在查询任务…' : task?.status === 'SUCCEEDED' ? '重新生成宣传文案' : '一键生成宣传文案' }}
           <ArrowRight :size="15" />
         </button>
         <div v-if="taskError" class="task-error" role="alert">
@@ -200,7 +200,7 @@ onMounted(loadProducts)
           </div>
           <div v-if="activeCandidate" class="copy-preview">
             <div class="copy-label">
-              <span>营销文案</span>
+              <span>宣传文案</span>
               <button class="copy-button" type="button" @click="handleCopy"><Copy :size="13" />复制</button>
             </div>
             <h3>{{ activeCandidate.copyTitle }}</h3>

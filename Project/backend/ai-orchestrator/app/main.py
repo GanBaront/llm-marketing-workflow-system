@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .schemas import CopyGenerationRequest, CopyGenerationResponse
 from .workflow import run_copy_workflow
-from . import product_images, product_retouch, watermarks
+from . import product_images, product_retouch, remix, watermarks
 from .image_layout import ImageProblem
 
 app = FastAPI(title="Marketing AI Orchestrator", version="0.1.0")
@@ -18,7 +18,8 @@ MAX_REQUEST_BYTES = 256 * 1024
 async def limit_internal_request_size(request: Request, call_next):
     if request.url.path.startswith("/internal/v1/generation/"):
         limit = 4 * 1024 * 1024 if request.url.path.endswith(("/watermark-erase", "/product-retouch")) else (
-            15 * 1024 * 1024 if request.url.path.endswith(("/product-image", "/image-analysis")) else MAX_REQUEST_BYTES)
+            12 * 1024 * 1024 if request.url.path.endswith("/remix") else (
+            15 * 1024 * 1024 if request.url.path.endswith(("/product-image", "/image-analysis")) else MAX_REQUEST_BYTES))
         content_length = request.headers.get("content-length")
         if content_length and (not content_length.isdigit() or int(content_length) > limit):
             return JSONResponse(status_code=413, content={"detail": "内部请求内容过大"})
@@ -72,3 +73,13 @@ def erase_marks(request: watermarks.EraseRequest):
 @app.post("/internal/v1/generation/product-retouch", dependencies=[Depends(require_internal_token)])
 def retouch_product(request: product_retouch.RetouchRequest):
     return product_retouch.retouch(request)
+
+
+@app.post("/internal/v1/generation/remix-parse", dependencies=[Depends(require_internal_token)])
+def parse_product_page(request: remix.ParseRequest):
+    return {"images": remix.parse_product_link(request.url)}
+
+
+@app.post("/internal/v1/generation/remix", dependencies=[Depends(require_internal_token)])
+def remix_image(request: remix.RemixRequest):
+    return remix.remix(request)

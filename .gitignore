@@ -29,3 +29,6 @@ Project/backend/storage/
 
 # WorkBuddy workspace memory is local-only.
 .workbuddy/
+
+# Browser render profile keeps login cookies; local runtime data.
+Project/backend/ai-orchestrator/.browser-profile/
