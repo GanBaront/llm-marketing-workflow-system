@@ -31,4 +31,4 @@ Project/backend/storage/
 .workbuddy/
 
 # Browser render profile keeps login cookies; local runtime data.
-Project/backend/ai-orchestrator/.browser-profile/
+Project/backend/ai-orchestrator/.browser-profile*/

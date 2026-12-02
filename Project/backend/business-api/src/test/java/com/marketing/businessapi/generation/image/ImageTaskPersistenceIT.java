@@ -88,6 +88,21 @@ class ImageTaskPersistenceIT {
                 null,ref,"红色鲜果，透明盒装",List.of(shot));
     }
 
+    @Test void remixWithoutProductIsListedAndLinksToSavedAsset() throws Exception {
+        var rendered = picture(320, 400);
+        String id = store.saveReplica(Role.DETAIL, rendered);
+        var listed = tasks.listTasks(null, null, id, 1, 10);
+        assertEquals(1, listed.total());
+        assertNull(listed.items().get(0).productId());
+        var detail = tasks.findById(id);
+        assertEquals(TaskStatus.SUCCEEDED, detail.status());
+        var output = detail.result().candidates().get(0);
+        assertEquals("爆款复刻详情图", output.copyTitle());
+        String file = jdbc.queryForObject("SELECT file_path FROM marketing_assets WHERE CONCAT('/api/v1/materials/',asset_id,'/file')=? AND product_id IS NULL",
+                String.class, output.imageUrl());
+        assertArrayEquals(rendered.jpeg(), Files.readAllBytes(storage.resolve("materials").resolve(file)));
+    }
+
     @Test void persistsPartialSetReusesSavedImagesAndReadsCompletedFiles() throws Exception {
         var service=new ImageTaskService(store,ai,tasks,mock(ThreadPoolExecutor.class));
         var both=new CreateTaskRequest(key,null,GenerationMode.IMAGE_ONLY,CopyTone.PROFESSIONAL,ImageRatio.SQUARE_1_1,

@@ -31,12 +31,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RemixControllerTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean RemixOrchestratorClient ai;
+    @MockitoBean com.marketing.businessapi.generation.image.ImageTaskStore store;
     private static final String PHOTO = "aGVsbG8=";
 
     @Test
     void parseLinkReturnsThePicturesThePageOffers() throws Exception {
         when(ai.parseLink(eq("https://detail.tmall.com/item.htm?id=1")))
-                .thenReturn(new ParsedImages(List.of(new ParsedImage(PHOTO, 1536, 1024))));
+                .thenReturn(new ParsedImages(List.of(new ParsedImage(PHOTO, 1536, 1024, "MAIN"))));
         mockMvc.perform(post("/api/v1/remix/parse-link")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"https://detail.tmall.com/item.htm?id=1\"}"))
@@ -67,6 +68,17 @@ class RemixControllerTest {
                 .andExpect(jsonPath("$.jpeg").value(PHOTO))
                 .andExpect(jsonPath("$.model").value("qwen-image-3.0-pro"))
                 .andExpect(jsonPath("$.width").value(1328));
+        org.mockito.Mockito.verify(store).saveReplica(eq(com.marketing.businessapi.generation.image.ProductImages.Role.MAIN), any());
+    }
+
+    @Test
+    void reportsStorageFailureInsteadOfReturningUnsavedPhoto() throws Exception {
+        when(ai.generate(any())).thenReturn(new ReplicaPhoto(PHOTO, "test", 320, 400));
+        when(store.saveReplica(any(), any())).thenThrow(new IllegalStateException());
+        mockMvc.perform(post("/api/v1/remix/generate").contentType(MediaType.APPLICATION_JSON)
+                        .content(generateBody("STYLE", "MAIN", "AUTO")))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value("复刻图保存失败，请检查存储和数据库。"));
     }
 
     @Test

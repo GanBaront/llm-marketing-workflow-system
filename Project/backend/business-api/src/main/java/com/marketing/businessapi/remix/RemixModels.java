@@ -13,7 +13,7 @@ public final class RemixModels {
     public record ParseLinkRequest(String url) {}
 
     /** One picture the page offered, as base64 JPEG with its pixel size, ready for the preview grid. */
-    public record ParsedImage(String jpeg, int width, int height) {}
+    public record ParsedImage(String jpeg, int width, int height, String kind) {}
 
     public record ParsedImages(List<ParsedImage> images) {}
 

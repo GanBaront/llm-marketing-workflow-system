@@ -67,6 +67,10 @@ public class MaterialsController {
         if(stored==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
         Path file=root.resolve(stored).normalize();
         if(!file.startsWith(root)) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件路径无效");
+        Long linked = jdbc.queryForObject("SELECT COUNT(*) FROM generation_candidates WHERE image_url=?",
+                Long.class, "/api/v1/materials/" + id + "/file");
+        if (linked != null && linked > 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"素材已被任务引用，可停用并保留历史记录。");
         int removed;
         try { removed=jdbc.update("DELETE FROM marketing_assets WHERE asset_id=?",id); }
         catch (org.springframework.dao.DataIntegrityViolationException e) {

@@ -3,7 +3,7 @@
 import { http } from './http'
 import type { ImageRole } from '../imageRoles'
 
-export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE'
+export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE' | 'REMIX'
 export type CopyTone = 'FRESH_NATURAL' | 'PLAYFUL' | 'PROFESSIONAL' | 'WARM'
 export type ImageRatio = 'SQUARE_1_1' | 'PORTRAIT_3_4' | 'LANDSCAPE_16_9'
 export type TaskStatus = 'QUEUED' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
@@ -109,6 +109,7 @@ export interface ImageBrief {
 }
 
 export interface GenerationTask {
+  mode?: GenerationMode
   taskId: string
   status: TaskStatus
   progress: number
@@ -139,8 +140,8 @@ export interface WorkflowTrace {
 
 export interface GenerationTaskSummary {
   taskId: string
-  productId: string
-  productName: string
+  productId: string | null
+  productName: string | null
   productDemo: boolean
   campaignId: string | null
   campaignName: string | null

@@ -266,7 +266,7 @@ public class GenerationTaskRepository {
                 SELECT t.task_id, t.product_id, p.name AS product_name, p.is_demo, t.mode, t.status,
                        t.campaign_id, c.name AS campaign_name, t.progress, t.stage, t.error_code,
                        t.created_at, t.updated_at
-                FROM generation_tasks t JOIN products p ON p.product_id = t.product_id
+                FROM generation_tasks t LEFT JOIN products p ON p.product_id = t.product_id
                 LEFT JOIN marketing_campaigns c ON c.campaign_id = t.campaign_id
                 """ + filter + " ORDER BY t.created_at DESC, t.task_id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new TaskListItem(rs.getString("task_id"), rs.getString("product_id"),
@@ -280,7 +280,7 @@ public class GenerationTaskRepository {
                 productId, productId, keyword, keyword, keyword,
                 pageSize, (long) (page - 1) * pageSize);
         Long total = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM generation_tasks t JOIN products p ON p.product_id = t.product_id
+                SELECT COUNT(*) FROM generation_tasks t LEFT JOIN products p ON p.product_id = t.product_id
                 LEFT JOIN marketing_campaigns c ON c.campaign_id = t.campaign_id
                 """ + filter, Long.class, status == null ? null : status.name(),
                 status == null ? null : status.name(), productId, productId, keyword, keyword, keyword);

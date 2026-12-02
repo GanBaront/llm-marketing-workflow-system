@@ -15,12 +15,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.marketing.businessapi.generation.image.ImageTaskStore;
+import com.marketing.businessapi.generation.image.ProductImages.Rendered;
+import com.marketing.businessapi.generation.image.ProductImages.Role;
 import java.util.Base64;
 import java.util.Set;
 
 /** The 爆款复刻 workbench: parse a hot item's product page into reference pictures, then replicate each
- *  selected picture with the merchant's own product photos. Stateless like the image tools — no product or
- *  task record; the workbench loops over the selected references and shows each replica as it arrives. */
+ *  selected picture with the merchant's own product photos. Each successful replica is stored with its task before delivery. */
 @RestController
 @RequestMapping("/api/v1/remix")
 public class RemixController {
@@ -34,7 +36,10 @@ public class RemixController {
     static final int MAX_IMAGE_BYTES = 3 * 1024 * 1024;
     private final RemixOrchestratorClient ai;
 
-    public RemixController(RemixOrchestratorClient ai) {
+    private final ImageTaskStore store;
+
+    public RemixController(RemixOrchestratorClient ai, ImageTaskStore store) {
+        this.store = store;
         this.ai = ai;
     }
 
@@ -68,6 +73,13 @@ public class RemixController {
             ReplicaPhoto replica = ai.generate(request);
             if (replica.jpeg() == null || replica.jpeg().length() < 4)
                 throw new AiOrchestratorException("IMAGE_INVALID", "图像服务没有返回有效图片。");
+            try {
+                var output = new Rendered(Base64.getDecoder().decode(replica.jpeg()), replica.model(),
+                        replica.width(), replica.height());
+                store.saveReplica(Role.valueOf(request.kind()), output);
+            } catch (RuntimeException e) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "复刻图保存失败，请检查存储和数据库。", e);
+            }
             return replica;
         } catch (AiOrchestratorException e) {
             throw serviceProblem(e);

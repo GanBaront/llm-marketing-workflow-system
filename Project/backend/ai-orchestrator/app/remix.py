@@ -26,7 +26,7 @@ import httpx
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import bailian_images
+from . import bailian_images, desktop, pdd_gallery, remix_sections
 from .image_layout import ImageProblem, decode_image
 from .product_images import jpeg_url
 
@@ -304,6 +304,11 @@ def _payload_has_id(payload, ids: set[str]) -> bool:
     return any(match in ids for match in ITEM_ID_KEY.findall(text))
 
 
+def _pdd_images(payloads, ids):
+    links = _clean_candidates(list(pdd_gallery.gallery_urls(payloads, ids))) if ids else []
+    return links, bool(links)
+
+
 def _api_image_buckets(payloads: list, ids: set[str]) -> tuple[list[str], bool]:
     """Order the picture links of embedded/intercepted JSON payloads so the item's own data wins:
     payloads that carry the page's goods id as an id value count as the item's own detail data, and
@@ -547,26 +552,27 @@ def _looks_api_response(url: str, content_type: str) -> bool:
                                                   for marker in ("mtop", "api", "detail", "iteminfo", "item", "goods"))
 
 
-RENDER_PROFILE = str(Path(__file__).resolve().parent.parent / ".browser-profile")
-# 尽量不像自动化浏览器：关掉 AutomationControlled 特征与自动化横幅。
-LAUNCH_ARGS = ["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"]
-STEALTH_JS = ("Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
-              "window.chrome = window.chrome || {runtime: {}};"
-              "Object.defineProperty(navigator, 'languages', {get: () => ['zh-CN', 'zh', 'en']});"
-              "Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});")
-WALLED_URLS = ("login.", "punish.")  # 登录/验证页在地址栏就能看出来；页面文案里有"登录"不算墙。
+RENDER_PROFILE = str(Path(__file__).resolve().parent.parent / ".browser-profile-desktop")
+WALLED_URLS = ("login.", "punish.", "passport.jd.com")  # 登录/验证页在地址栏就能看出来；页面文案里有"登录"不算墙。
 WALLED_TEXT = ("拖动滑块", "请在手机上确认")
 
 
-def _launch(pw, headed: bool):
+def _login_page(url: str) -> bool:
+    parts = urlsplit(url)
+    return (any(mark in (parts.hostname or "") for mark in WALLED_URLS)
+            or parts.path.lower().rstrip("/") in ("/login.html", "/login"))
+
+
+def _launch(pw, headed: bool, anonymous: bool = False):
     """A persistent browser context. Real browsers (系统 Edge/Chrome) pass bot checks far better than the
     bundled Chromium, so channels are tried first; the profile keeps cookies so a manual login survives."""
     for channel in ("msedge", "chrome", None):
         try:
             context = pw.chromium.launch_persistent_context(
-                RENDER_PROFILE, headless=not headed, channel=channel, locale="zh-CN",
-                user_agent=USER_AGENT, viewport={"width": 1380, "height": 940},
-                args=LAUNCH_ARGS, ignore_default_args=["--enable-automation"])
+                ("" if anonymous else RENDER_PROFILE), headless=not headed, channel=channel, locale="zh-CN",
+                user_agent=USER_AGENT, viewport={"width": 1380, "height": 940}, is_mobile=False,
+                has_touch=False, service_workers="block",
+                args=["--no-first-run", "--no-default-browser-check"])
             print(f"[remix] 浏览器通道 {channel or 'chromium'}（{'有头' if headed else '无头'}）启动成功", flush=True)
             return context
         except Exception as error:
@@ -618,29 +624,40 @@ def _wait_for_login(page, context, deadline_seconds: float = LOGIN_WAIT_SECONDS)
     return False
 
 
-def _render_pass(pw, url: str, headed: bool, login_wait: bool = False) -> tuple[list[str], bool, bool]:
+def _render_pass(pw, url: str, headed: bool, login_wait: bool = False) -> tuple[dict[str, list[str]], bool]:
     """One render attempt; answers with the cleaned picture candidates, whether the page hit a login
     or verification wall, and whether the candidates come from the item's own matched data. With
     `login_wait` a popped-up window waits for the merchant's QR login before reloading the item page."""
-    context = _launch(pw, headed)
+    strict = pdd_gallery.is_pdd(url)
+    if headed and not desktop.visible_site(url):
+        raise ImageProblem("LINK_NO_IMAGE", "该链接没有可用的桌面商品页。")
+    context = _launch(pw, headed, anonymous=not desktop.visible_site(url))
     try:
         page = context.new_page()
-        page.add_init_script(STEALTH_JS)
+        if desktop.visible_site(url):
+            desktop.guard_window(context, page)
         api_responses: list = []
-        network: list[str] = []
         page.on("response", lambda response: api_responses.append(response)
                 if _looks_api_response(response.url, response.headers.get("content-type") or "") else None)
-        page.on("response", lambda response: network.append(response.url)
-                if str(response.headers.get("content-type") or "").startswith("image/") else None)
         page.goto(url, timeout=30_000, wait_until="domcontentloaded")
-        if login_wait and any(mark in page.url for mark in WALLED_URLS):
-            if not _wait_for_login(page, context):
-                return [], True, False  # 商家没来得及登录：窗口已关闭，登录态仍保留了已扫码的部分。
-            page.goto(url, timeout=30_000, wait_until="domcontentloaded")
         try:
             page.wait_for_load_state("networkidle", timeout=12_000)
         except Exception:
             pass  # Long-lived analytics connections keep networkidle from ever firing.
+        if headed and not _login_page(page.url):
+            # Some desktop verification screens keep the original product URL.
+            challenge = page.get_by_text(re.compile("拖动下方滑块完成验证|请拖动滑块"))
+            if challenge.first.is_visible():
+                try:
+                    challenge.first.wait_for(state="hidden", timeout=LOGIN_WAIT_SECONDS * 1000)
+                except Exception:
+                    return remix_sections.groups(), True
+        if _login_page(page.url):
+            if not login_wait:
+                return remix_sections.groups(), True
+            if not _wait_for_login(page, context):
+                return remix_sections.groups(), True
+            page.goto(url, timeout=30_000, wait_until="domcontentloaded")
         for _ in range(2):
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             page.wait_for_timeout(900)
@@ -648,20 +665,10 @@ def _render_pass(pw, url: str, headed: bool, login_wait: bool = False) -> tuple[
             if api_responses:
                 break  # Share links hop to the detail page first; give the item APIs a moment.
             page.wait_for_timeout(1000)
-        dom_urls = page.evaluate(
-            "() => [...document.querySelectorAll('img')].flatMap(img => {"
-            " const s = img.currentSrc || img.src || img.getAttribute('data-src')"
-            " || img.getAttribute('data-lazy-src');"
-            " if (!s) return [];"
-            " let node = img; for (let i = 0; i < 6 && node; i++) {"
-            " const mark = ((node.className && String(node.className)) || node.id || '').toLowerCase();"
-            " if (/rate|review|comment|pingjia|evaluation/.test(mark)) return [];"
-            " node = node.parentElement; }"
-            " return [s]; })")
         html = page.content()
-        walled = any(mark in page.url for mark in WALLED_URLS) or any(mark in html for mark in WALLED_TEXT)
+        walled = _login_page(page.url) or any(mark in html for mark in WALLED_TEXT)
         # 接口响应与页面内嵌数据按商品 id 匹配排序；命中时其他商品来源整体排除。
-        ids = _page_ids(page.url) or _page_ids(url)
+        ids = _page_ids(url) or _page_ids(page.url)
         payloads: list = _embedded_json_objects(html)
         embedded = page.evaluate(
             "() => { for (const k of ['rawData', '__INITIAL_STATE__', '__PAGE_DATA__', '__NEXT_DATA__', 'goods'])"
@@ -677,19 +684,19 @@ def _render_pass(pw, url: str, headed: bool, login_wait: bool = False) -> tuple[
                 payloads.append(response.json())
             except Exception:
                 continue  # Blocked payloads, empty bodies, non-JSON answers.
-        links, matched_enough = _api_image_buckets(payloads, ids)
-        if matched_enough:
-            # 商品自己的数据（内嵌 JSON 或详情接口）已给出主图列表：推荐位等其他商品图不进候选。
-            print(f"[remix] 命中商品详情数据，图片列表 {len(links)} 条（已排除其他商品来源）", flush=True)
-            return links, walled, True
-        candidates = _clean_candidates(links + extract_image_links(html) + dom_urls + network)
-        print(f"[remix] 渲染完成：候选 {len(candidates)} 条，登录墙={walled}", flush=True)
-        return candidates, walled, False
+        sources = _section_links(html, page.url, payloads, ids, strict)
+        if not strict:
+            for frame in page.frames:
+                if frame != page.main_frame and re.search(r"(?:itemdesc|detaildesc|desc\.htm)", frame.url, re.I):
+                    section = remix_sections.Sections(frame.url, "DETAIL")
+                    section.feed(frame.content())
+                    sources["DETAIL"].extend(section.images["DETAIL"])
+        return sources, walled
     finally:
         context.close()
 
 
-def _rendered_images(url: str, headed: bool) -> tuple[list[str], bool, bool]:
+def _rendered_images(url: str, headed: bool) -> tuple[dict[str, list[str]], bool]:
     """One browser render of a script-driven page, best source first: embedded JSON (the item's own
     data), JSON API payloads, the rendered HTML, image elements, lazy-load attributes and image network
     responses. The caller decides when a real window (`headed=True`, waiting for a QR login) is needed.
@@ -707,58 +714,69 @@ def _rendered_images(url: str, headed: bool) -> tuple[list[str], bool, bool]:
     except ImageProblem:
         raise
     except Exception as error:
+        if "ERR_BLOCKED_BY_CLIENT" in str(error):
+            raise ImageProblem("LINK_NO_IMAGE", "商品页跳转到了不支持的桌面地址，已停止打开。") from error
         if "Executable doesn't exist" in str(error):
             raise ImageProblem("RENDER_UNAVAILABLE",
                                "浏览器渲染组件未安装完整，请运行 playwright install chromium 后重试，或改用上传参考图。") from error
         raise ImageProblem("RENDER_FAILED", "商品页渲染失败，请改用上传参考图。") from error
 
 
-def _fold_render_result(images: list[dict], trusted: bool, rendered: list[str], referer: str,
-                        render_trusted: bool) -> list[dict]:
-    """Fold one render's candidates into the current pool. A trusted render (命中本商品数据) replaces
-    the pool outright and keeps page order; an unmatched render only tops up a pool that has no
-    trusted source yet — 解析不可信的候选可能混着别的商品，已有可信来源时不再并入。"""
-    if not render_trusted and trusted:
-        return images
-    downloaded = _download_images(rendered, referer=referer, keep_order=render_trusted)
-    if render_trusted:
-        return _merge_images(downloaded, keep_order=True)
-    return _merge_images(images + downloaded)
+def _section_links(html, url, payloads, ids, strict):
+    sources = remix_sections.groups()
+    remix_sections.collect(payloads, ids, sources)
+    if not strict or (ids and ids == _page_ids(url)):
+        sections = remix_sections.Sections(url)
+        sections.feed(html)
+        for kind in sources:
+            sources[kind].extend(sections.images[kind])
+    return sources
 
 
 def parse_product_link(url: str) -> list[dict]:
-    """The pictures a product page offers, as downscaled base64 JPEGs ready for the preview grid and the
-    model. Static scraping first — including the JSON the page embeds inline（拼多多等站点把商品数据
-    直接写在脚本里，按商品 id 命中后只取本商品的主图列表）— then a headless render for script-driven
-    storefronts, and whenever that still did not yield a few product-size pictures the last attempt
-    opens a real browser window — where a login wall can be cleared by scanning the QR once."""
-    page, final_url = _fetch_page(url.strip())
-    ids = _page_ids(url) | _page_ids(final_url)
-    owned, trusted = _api_image_buckets(_embedded_json_objects(page), ids)
-    if trusted:
-        print(f"[remix] 页面内嵌商品数据命中，图片列表 {len(owned)} 条（已排除其他商品来源）", flush=True)
-    candidates = owned if trusted else _clean_candidates(owned + extract_image_links(page))
-    images = _merge_images(_download_images(candidates, referer=final_url, keep_order=trusted),
-                           keep_order=trusted)
+    url = url.strip()
+    public_host(url)
+    start_url = desktop.product_url(url)
+    try:
+        page, final_url = _fetch_page(start_url)
+    except ImageProblem:
+        if not desktop.visible_site(start_url):
+            raise
+        page, final_url = "", start_url
+    render_url = desktop.product_url(final_url)
+    if desktop.visible_site(start_url):
+        render_url = start_url
+    strict = pdd_gallery.is_pdd(url) or pdd_gallery.is_pdd(final_url)
+    ids = _page_ids(url) or _page_ids(final_url)
+    sources = _section_links(page, final_url, _embedded_json_objects(page), ids, strict)
     walled = False
-    if is_dynamic_host(public_host(final_url)) and sum(1 for image in images if image["width"] >= 400) < 3:
-        # 无头渲染；失败不终止——真窗口再试一次（这一轮会等扫码登录）。
-        try:
-            rendered, walled, render_trusted = _rendered_images(final_url, headed=False)
-            images = _fold_render_result(images, trusted, rendered, final_url, render_trusted)
-            trusted = trusted or render_trusted
-        except ImageProblem as error:
-            print(f"[remix] 无头渲染未出图：{error}", flush=True)
-        if sum(1 for image in images if image["width"] >= 400) < 3:
-            rendered, walled, render_trusted = _rendered_images(final_url, headed=True)
-            images = _fold_render_result(images, trusted, rendered, final_url, render_trusted)
-            trusted = trusted or render_trusted
+    dynamic = is_dynamic_host(public_host(final_url))
+    if dynamic and not all(sources.values()):
+        for headed in ((False, True) if desktop.visible_site(render_url) and not strict else (False,)):
+            try:
+                rendered, walled = _rendered_images(render_url, headed=headed)
+            except ImageProblem:
+                if headed and not any(sources.values()):
+                    raise
+                continue
+            for kind in sources:
+                sources[kind].extend(rendered[kind])
+            if any(sources.values()) and not walled:
+                break
+    images = []
+    for kind, links in sources.items():
+        for image in _download_images(_clean_candidates(links), referer=final_url, keep_order=True):
+            images.append({**image, "kind": kind})
     if not images:
         if is_dynamic_host(public_host(final_url)):
+            if strict:
+                if walled:
+                    raise ImageProblem("LINK_NO_IMAGE", "该拼多多链接需要移动端登录。桌面模式仅解析公开商品图片，请上传参考图。")
+                raise ImageProblem("LINK_NO_IMAGE", "当前页面未返回该商品的图片，请确认在拼多多中仍能打开该商品详情。")
             if walled:
                 raise ImageProblem("LINK_NO_IMAGE",
                                    "该链接需要登录后才能看到商品图：解析时会弹出浏览器窗口，请在窗口里扫码登录"
-                                   "（淘宝/拼多多等，会等待约 2 分钟，登录状态会被记住，之后的解析不再弹出）。"
+                                   "（桌面登录窗口最多等待约 2 分钟）。"
                                    "注意：在你自己的浏览器里登录是不算的，弹出的这个窗口是独立的。")
             raise ImageProblem("LINK_NO_IMAGE",
                                "该站点的商品图片需要登录或验证后才能加载，无法直接解析；请改用上传参考图。")

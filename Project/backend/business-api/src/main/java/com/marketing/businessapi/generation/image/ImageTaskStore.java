@@ -172,16 +172,33 @@ public class ImageTaskStore {
     public void saveOutput(String id, Brief brief, Role role, Rendered output, long millis) {
         String caption = brief.shotsOrEmpty().stream().filter(shot -> shot.role() == role).map(Shot::title)
                 .findFirst().orElse(role.label);
+        String asset = writeAsset(brief.productId(), caption + " · " + role.label, output);
+        jdbc.update("""
+                INSERT INTO generation_image_outputs(task_id,image_role,asset_id,model,duration_ms,width_px,height_px)
+                VALUES(?,?,?,?,?,?,?)
+                """, id, role.name(), asset, output.model(), millis, output.width(), output.height());
+    }
+
+    @Transactional
+    public String saveReplica(Role role, Rendered output) {
+        String id = "gen_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String title = role == Role.MAIN ? "爆款复刻主图" : "爆款复刻详情图";
+        String asset = writeAsset(null, title, output);
+        var candidate = new Candidate(id + "_image", title, "", List.of(), fileUrl(asset), null);
+        var result = new GenerationResult(List.of(candidate), List.of());
+        var now = OffsetDateTime.now();
+        tasks.save(new TaskResponse(id, TaskStatus.SUCCEEDED, 100, "1 张图片已保存", result, null, now, now, null),
+                null, null, "REMIX", "NONE", "AUTO", null);
+        return id;
+    }
+
+    private String writeAsset(String productId, String title, Rendered output) {
         String asset = "ast_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         Path target = materials.resolve(asset + ".jpg");
         jdbc.update("""
                 INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id)
                 VALUES(?,?,'IMAGE','image/jpeg',?,?,JSON_ARRAY('AI生成'),?)
-                """, asset, caption + " · " + role.label, target.getFileName().toString(), output.jpeg().length, brief.productId());
-        jdbc.update("""
-                INSERT INTO generation_image_outputs(task_id,image_role,asset_id,model,duration_ms,width_px,height_px)
-                VALUES(?,?,?,?,?,?,?)
-                """, id, role.name(), asset, output.model(), millis, output.width(), output.height());
+                """, asset, title, target.getFileName().toString(), output.jpeg().length, productId);
         try {
             Files.createDirectories(materials);
             Files.createFile(target);
@@ -195,6 +212,7 @@ public class ImageTaskStore {
             });
             Files.write(target, output.jpeg(), StandardOpenOption.WRITE);
         } catch (IOException e) { throw new UncheckedIOException("生成图保存失败", e); }
+        return asset;
     }
 
     @Transactional

@@ -125,8 +125,8 @@ class LinkParseTests(unittest.TestCase):
     def test_dynamic_storefronts_fall_back_to_a_browser_render(self):
         page_response = httpx.Response(200, text="<html><script>var app = 'shell only';</script></html>",
                                        request=httpx.Request("GET", "https://detail.tmall.com/item.htm?id=1"))
-        renders = [(["https://img.example.com/headless.jpg"], False, False),
-                   (["https://img.example.com/window.jpg"], False, False)]
+        renders = [({"MAIN": [], "DETAIL": []}, True),
+                   ({"MAIN": ["https://img.example.com/window.jpg"], "DETAIL": []}, False)]
         with patch.object(remix.httpx, "get", return_value=page_response) as get, \
              patch.object(remix, "_rendered_images", side_effect=renders) as render, \
              patch.object(remix, "_download", return_value=raw_jpeg(800, 800)) as download:
@@ -146,25 +146,26 @@ class LinkParseTests(unittest.TestCase):
         with patch.object(remix.httpx, "get", return_value=page_response), \
              patch.object(remix, "_rendered_images",
                           side_effect=[ImageProblem("RENDER_FAILED", "boom"),
-                                       (["https://img.example.com/window.jpg"], False, False)]) as render, \
+                                       ({"MAIN": ["https://img.example.com/window.jpg"], "DETAIL": []}, False)]) as render, \
              patch.object(remix, "_download", return_value=raw_jpeg(800, 800)):
             images = remix.parse_product_link("https://detail.tmall.com/item.htm?id=1")
         self.assertEqual(1, len(images))
         self.assertEqual(2, render.call_count)
         self.assertTrue(render.call_args_list[1].kwargs["headed"])
 
-    def test_an_unmatched_render_never_pollutes_a_trusted_pool(self):
-        page_response = httpx.Response(200, text="<html><script>var app = 'shell only';</script></html>",
-                                       request=httpx.Request("GET", "https://detail.tmall.com/item.htm?id=1"))
-        with patch.object(remix.httpx, "get", return_value=page_response), \
-             patch.object(remix, "_rendered_images",
-                          side_effect=[(["https://img.example.com/g1.jpeg"], False, True),
-                                       (["https://img.example.com/g2.jpeg"], False, False)]) as render, \
-             patch.object(remix, "_download", return_value=raw_jpeg(800, 800)) as download:
-            images = remix.parse_product_link("https://detail.tmall.com/item.htm?id=1")
-        # 首轮渲染命中本商品数据后，第二轮未命中的候选（可能混着别的商品）不下载也不并入。
-        self.assertEqual(1, len(images))
-        self.assertEqual(1, download.call_count)
+    def test_section_filter_preserves_order_and_excludes_reviews(self):
+        url = "https://shop.example.com/item"
+        html = ('<section class="PicGallery--abc"><img src="/hero.jpg"></section>'
+                '<article id="descContent"><img data-src="/detail1.jpg">'
+                '<div class="recommend"><img src="/other.jpg"></div>'
+                '<img src="/detail2.jpg"></article><img src="/outside.jpg">')
+        with patch.object(remix, "_fetch_page", return_value=(html, url)), \
+             patch.object(remix, "_download", side_effect=[raw_jpeg(800, 800), raw_jpeg(800, 800),
+                                                            raw_jpeg(801, 800)]) as download:
+            result = remix.parse_product_link(url)
+        self.assertEqual(["MAIN", "DETAIL", "DETAIL"], [img["kind"] for img in result])
+        self.assertEqual(["hero.jpg", "detail1.jpg", "detail2.jpg"],
+                         [call.args[0].rsplit("/", 1)[1] for call in download.call_args_list])
 
     def test_static_hosts_do_not_attempt_a_render(self):
         page_response = httpx.Response(200, text="<html></html>",
@@ -320,7 +321,7 @@ class LinkParseTests(unittest.TestCase):
                      colored_jpeg("#333333"), colored_jpeg("#444444")]
         with patch.object(remix.httpx, "get", return_value=page_response), \
              patch.object(remix, "_download", side_effect=downloads) as download, \
-             patch.object(remix, "_rendered_images") as render:
+             patch.object(remix, "_rendered_images", return_value=({"MAIN": [], "DETAIL": []}, False)) as render:
             images = remix.parse_product_link("https://mobile.yangkeduo.com/goods2.html?goods_id=987654321")
         # 内嵌商品数据命中本商品 id：只下主图列表，页面上的推荐图/横幅不下载，顺序保持主图在前。
         self.assertEqual(4, len(images))
@@ -328,26 +329,24 @@ class LinkParseTests(unittest.TestCase):
                           expected("#333333"), expected("#444444")],
                          [image["jpeg"] for image in images])
         self.assertEqual(4, download.call_count)
-        render.assert_not_called()
+        render.assert_called_once()
 
-    def test_embedded_data_without_the_page_id_still_degrades_to_every_source(self):
-        page = ('<html><body>'
-                '<script>window.rawData = {"goods": {"gallery": ['
-                '"https://img.pddpic.com/g1.jpeg", "https://img.pddpic.com/g2.jpeg", '
-                '"https://img.pddpic.com/g3.jpeg"]}};</script>'
-                '</body></html>')
-        page_response = httpx.Response(200, text=page,
-                                       request=httpx.Request("GET", "https://mobile.yangkeduo.com/goods2.html"))
-        # 链接不带可识别的商品 id：内嵌数据无法确认归属，回退为合并全部候选。
-        with patch.object(remix.httpx, "get", return_value=page_response) as get, \
-             patch.object(remix, "_download",
-                          side_effect=[raw_jpeg(800, 800), raw_jpeg(900, 900), raw_jpeg(1000, 1000)]) as download, \
-             patch.object(remix, "_rendered_images") as render:
-            images = remix.parse_product_link("https://mobile.yangkeduo.com/goods2.html")
-        self.assertEqual(3, len(images))
-        render.assert_not_called()
-        self.assertEqual(1, get.call_count)  # 只抓页面；图片下载走 _download。
-        self.assertEqual(3, download.call_count)
+    def test_pdd_never_downloads_unverified_images(self):
+        url = "https://mobile.yangkeduo.com/goods2.html?goods_id=1034260565320"
+        page = '<img src="https://img.pddpic.com/unrelated.jpg">'
+        with patch.object(remix, "_fetch_page", return_value=(page, url)), \
+             patch.object(remix, "_rendered_images", return_value=({"MAIN": [], "DETAIL": []}, False)), \
+             patch.object(remix, "_download") as download, self.assertRaises(ImageProblem):
+            remix.parse_product_link(url)
+        download.assert_not_called()
+
+    def test_pdd_scopes_main_and_detail_to_target_record(self):
+        payload = {"items": [
+            {"goodsID": 123456, "topGallery": [{"url": "//img.pddpic.com/main.jpg"}],
+             "detailGallery": [{"url": "//img.pddpic.com/detail.jpg"}]},
+            {"goodsID": 654321, "gallery": ["//img.pddpic.com/other.jpg"]}]}
+        self.assertEqual((["https://img.pddpic.com/main.jpg", "https://img.pddpic.com/detail.jpg"], True),
+                         remix._pdd_images([payload], {"123456"}))
 
     def test_detail_api_responses_are_intercepted_but_tracking_calls_are_not(self):
         self.assertTrue(remix._looks_api_response("https://h5api.m.taobao.com/h5/mtop.taobao.detail.getdetail/6.0/",
@@ -355,6 +354,23 @@ class LinkParseTests(unittest.TestCase):
         self.assertFalse(remix._looks_api_response("https://log.taobao.com/gif.gif", "image/gif"))
         self.assertFalse(remix._looks_api_response("https://h5api.m.taobao.com/h5/mtop.taobao.detail.getdetail/6.0/",
                                                    "text/javascript"))
+
+    def test_desktop_product_links_and_visible_login_boundary(self):
+        cases = {
+            "https://pages-g.m.taobao.com/wow/z/app/detail-next/item/index?id=123456": "https://item.taobao.com/item.htm?id=123456",
+            "https://detail.m.tmall.com/item.htm?id=123456": "https://detail.tmall.com/item.htm?id=123456",
+            "https://item.m.jd.com/product/123456.html": "https://item.jd.com/123456.html",
+        }
+        for share, desktop in cases.items():
+            self.assertEqual(desktop, remix.desktop.product_url(share))
+            self.assertTrue(remix.desktop.visible_site(desktop))
+            self.assertFalse(remix.desktop.visible_site(share))
+        self.assertFalse(remix.desktop.visible_site("https://mobile.yangkeduo.com/login.html"))
+        self.assertFalse(remix.desktop.visible_site("https://item.jd.com.example.org/123456.html"))
+
+    def test_mobile_login_path_is_detected_after_redirect(self):
+        self.assertTrue(remix._login_page("https://mobile.yangkeduo.com/login.html?from=goods"))
+        self.assertFalse(remix._login_page("https://mobile.yangkeduo.com/goods.html?refer=login.html"))
 
     def test_login_wait_ends_when_a_taobao_session_cookie_appears(self):
         class FakeContext:
@@ -380,7 +396,7 @@ class LinkParseTests(unittest.TestCase):
             Image.new("RGB", (width, height), "#8899aa").save(photo, format="JPEG")
             return httpx.Response(200, content=photo.getvalue(),
                                   request=httpx.Request("GET", "https://img.example.com/pic.jpg"))
-        page_response = httpx.Response(200, text=self.PAGE, request=httpx.Request("GET", "https://detail.example.com/x"))
+        page_response = httpx.Response(200, text=self.PAGE + '<div id="descContent"><img src="/a.jpg"><img src="/b.jpg"><img src="/c.jpg"></div>', request=httpx.Request("GET", "https://detail.example.com/x"))
         # The fixture offers four distinct pictures; every download succeeds.
         with patch.object(remix.httpx, "get",
                           side_effect=[page_response] + [response(2400, 1600), response(1200, 900),

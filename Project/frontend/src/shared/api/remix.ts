@@ -8,6 +8,7 @@ export type RemixKind = 'MAIN' | 'DETAIL'
 export type RemixCanvas = 'AUTO' | 'SQUARE' | 'PORTRAIT'
 
 export interface ParsedImage {
+  kind: RemixKind
   jpeg: string
   width: number
   height: number

@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS `marketing_campaigns` (
 
 CREATE TABLE IF NOT EXISTS `generation_tasks` (
   `task_id` VARCHAR(64) NOT NULL,
-  `product_id` VARCHAR(64) NOT NULL,
+  `product_id` VARCHAR(64) NULL,
   `campaign_id` VARCHAR(64) NULL,
   `mode` VARCHAR(24) NOT NULL
     COMMENT 'TEXT_ONLY、IMAGE_ONLY 或 TEXT_AND_IMAGE',

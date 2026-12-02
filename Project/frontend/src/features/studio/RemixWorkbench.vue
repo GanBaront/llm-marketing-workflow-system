@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElImageViewer, ElMessage } from 'element-plus'
 import { isAxiosError } from 'axios'
 import {
   Ban, ChevronDown, Download, Image as ImageIcon, Link2, Plus, RefreshCw, Sparkles, Upload, X,
@@ -38,11 +38,12 @@ const linkValid = computed(() => {
 })
 const parsing = ref(false)
 const parseError = ref('')
-const parsedImages = ref<ParsedImage[]>([])
+const allParsedImages = ref<ParsedImage[]>([])
 const selectedParsed = ref<number[]>([])
 const uploadedReference = ref<Photo | null>(null)
 const kind = ref<RemixKind>('MAIN')
 
+const parsedImages = computed(() => allParsedImages.value.filter(image => image.kind === kind.value))
 const products = ref<Photo[]>([])
 const mode = ref<RemixMode>('STYLE')
 const requirements = ref('')
@@ -68,8 +69,6 @@ const references = computed<Photo[]>(() => {
 const canStart = computed(() => !running.value && references.value.length > 0 && products.value.length > 0)
 const activeItem = computed(() => runItems.value.find(item => item.id === activeId.value)
   ?? library.value.find(item => item.id === activeId.value) ?? null)
-const runCurrent = computed(() => running.value
-  ? references.value[Math.min(runDone.value, Math.max(references.value.length - 1, 0))] : null)
 const runningStatus = computed(() => cancelRequested
   ? '正在等待当前一张完成，之后停止…'
   : `正在复刻第 ${Math.min(runDone.value + 1, runTotal.value)} 张，共 ${runTotal.value} 张…`)
@@ -77,10 +76,7 @@ const progressPercent = computed(() => (runTotal.value === 0 ? 0 : Math.round((r
 
 /** 参考图上传与解析结果的选择共用一套数量规则；主图最多 5 张，详情页最多 12 张。 */
 watch(kind, () => {
-  if (selectedParsed.value.length > maxReferences.value) {
-    selectedParsed.value = selectedParsed.value.slice(0, maxReferences.value)
-    ElMessage.info(`复刻${kind.value === 'MAIN' ? '主图' : '详情页'}最多选择 ${maxReferences.value} 张参考图`)
-  }
+  selectedParsed.value = []
 })
 
 async function downscaled(file: File, side = 1600): Promise<Photo> {
@@ -154,17 +150,37 @@ async function parseLink() {
   if (!linkValid.value || parsing.value) return
   parsing.value = true
   parseError.value = ''
-  parsedImages.value = []
+  allParsedImages.value = []
   selectedParsed.value = []
   try {
     const result = await remixApi.parseLink(link.value)
-    parsedImages.value = result.images
+    allParsedImages.value = result.images
     if (result.images.length) ElMessage.success(`解析出 ${result.images.length} 张商品图片，点击图片选择参考`)
   } catch (error) {
     parseError.value = errorMessage(error, '链接解析失败，请确认链接有效或改用上传参考图。')
   } finally {
     parsing.value = false
   }
+}
+
+const previewUrl = ref('')
+let selectionBeforeClick: number[] = []
+
+function removeParsed(index: number) {
+  const removed = parsedImages.value[index]
+  allParsedImages.value = allParsedImages.value.filter(image => image !== removed)
+  selectedParsed.value = selectedParsed.value.filter(i => i !== index).map(i => i > index ? i - 1 : i)
+}
+
+function clickParsed(event: MouseEvent, index: number) {
+  if (event.detail > 1) return
+  selectionBeforeClick = [...selectedParsed.value]
+  toggleParsed(index)
+}
+
+function previewParsed(image: Photo) {
+  selectedParsed.value = selectionBeforeClick
+  previewUrl.value = asDataUrl(image.jpeg)
 }
 
 function toggleParsed(index: number) {
@@ -253,7 +269,7 @@ async function startRemix() {
   running.value = false
   const failed = runItems.value.filter(item => item.failed).length
   if (cancelRequested) ElMessage.info('已停止复刻，已生成的结果保留在资产库')
-  else if (failed === 0) ElMessage.success(`已复刻 ${runItems.value.length} 张图片`)
+  else if (failed === 0) ElMessage.success(`已复刻 ${runItems.value.length} 张图片，可在任务中心和素材管理查看`)
   else if (failed < runItems.value.length) ElMessage.warning(`完成 ${runItems.value.length - failed} 张，${failed} 张失败`)
 }
 
@@ -312,8 +328,11 @@ onBeforeUnmount(() => { cancelRequested = true })
                 <RefreshCw v-if="parsing" :size="14" class="spin" />{{ parsing ? '解析中…' : '开始解析' }}
               </button>
             </div>
-            <p v-if="parsing" class="status" role="status">正在读取商品图片…</p>
+            <p v-if="parsing" class="status" role="status">正在以桌面模式读取商品图片… 如出现桌面验证窗口，请按平台提示完成验证。</p>
             <p v-else-if="parseError" class="error" role="alert">{{ parseError }}</p>
+            <p v-else-if="allParsedImages.length && !parsedImages.length" class="status muted">
+              未识别到{{ kind === 'MAIN' ? '顶部图集的主图' : '图文详情区的图片' }}，可切换复刻类型查看。
+            </p>
             <p v-else-if="!parsedImages.length" class="status muted">解析后点击图片选择参考，选几张就复刻几张。</p>
             <template v-if="parsedImages.length">
               <div class="select-bar">
@@ -324,42 +343,40 @@ onBeforeUnmount(() => { cancelRequested = true })
                 </div>
               </div>
               <div class="parsed-grid">
-                <button
-                  v-for="(image, index) in parsedImages"
-                  :key="index"
-                  type="button"
-                  class="parsed-thumb"
-                  :class="{ selected: selectedParsed.includes(index) }"
-                  :aria-label="`选择第 ${index + 1} 张参考图`"
-                  @click="toggleParsed(index)"
-                >
-                  <img :src="asDataUrl(image.jpeg)" alt="参考图候选">
-                  <span v-if="selectedParsed.includes(index)" class="pick-order">{{ selectedParsed.indexOf(index) + 1 }}</span>
-                </button>
+                <div v-for="(image, index) in parsedImages" :key="index" class="reference-card">
+                  <button type="button" class="parsed-thumb" :class="{ selected: selectedParsed.includes(index) }"
+                    :aria-label="`选择第 ${index + 1} 张参考图`" :aria-pressed="selectedParsed.includes(index)"
+                    title="单击选择，双击预览" @click="clickParsed($event, index)" @dblclick="previewParsed(image)">
+                    <img :src="asDataUrl(image.jpeg)" alt="参考图候选">
+                    <span v-if="selectedParsed.includes(index)" class="pick-order">{{ selectedParsed.indexOf(index) + 1 }}</span>
+                  </button>
+                  <button class="remove" type="button" :disabled="running" :aria-label="`移除第 ${index + 1} 张参考图`" @click="removeParsed(index)"><X :size="13" /></button>
+                </div>
               </div>
             </template>
           </div>
 
           <div v-else class="source-area">
-            <label class="dropzone" @dragover.prevent @drop.prevent="onReferenceDrop">
-              <template v-if="!uploadedReference">
-                <Upload :size="20" />
-                <strong>点击上传或拖拽参考图</strong>
-                <span class="state">支持 JPG、PNG、WebP</span>
-              </template>
-              <template v-else>
-                <img class="thumb" :src="asDataUrl(uploadedReference.jpeg)" alt="已上传的参考图">
-                <strong>点击或拖拽更换参考图</strong>
-              </template>
-              <input type="file" aria-label="上传参考图" accept="image/jpeg,image/png,image/webp" @change="onReferenceInput">
-            </label>
+            <div class="dropzone" @dragover.prevent @drop.prevent="onReferenceDrop">
+              <div v-if="uploadedReference" class="reference-card">
+                <img class="thumb" :src="asDataUrl(uploadedReference.jpeg)" alt="已上传的参考图" title="双击预览"
+                  @dblclick="previewUrl = asDataUrl(uploadedReference.jpeg)">
+                <button type="button" class="remove" :disabled="running" aria-label="移除上传的参考图" @click="uploadedReference = null"><X :size="13" /></button>
+              </div>
+              <label class="upload-action">
+                <Upload v-if="!uploadedReference" :size="20" />
+                <strong>{{ uploadedReference ? '更换参考图' : '点击上传或拖拽参考图' }}</strong>
+                <span v-if="!uploadedReference" class="state">支持 JPG、PNG、WebP</span>
+                <input type="file" :disabled="running" aria-label="上传参考图" accept="image/jpeg,image/png,image/webp" @change="onReferenceInput">
+              </label>
+            </div>
           </div>
 
           <div class="field">
             <span class="field-label">复刻类型</span>
             <div class="kind-row">
-              <button type="button" :class="{ active: kind === 'MAIN' }" :aria-pressed="kind === 'MAIN'" @click="kind = 'MAIN'">复刻主图</button>
-              <button type="button" :class="{ active: kind === 'DETAIL' }" :aria-pressed="kind === 'DETAIL'" @click="kind = 'DETAIL'">复刻详情页</button>
+              <button type="button" :disabled="running" :class="{ active: kind === 'MAIN' }" :aria-pressed="kind === 'MAIN'" @click="kind = 'MAIN'">复刻主图</button>
+              <button type="button" :disabled="running" :class="{ active: kind === 'DETAIL' }" :aria-pressed="kind === 'DETAIL'" @click="kind = 'DETAIL'">复刻详情页</button>
             </div>
             <small class="hint">参考图{{ sourceTab === 'link' ? '解析后由下往上选择，选几张就复刻几张；' : '' }}{{ kind === 'MAIN' ? `主图最多 ${MAX_MAIN_REFERENCES} 张` : `详情页可多选，最多 ${MAX_DETAIL_REFERENCES} 张` }}。</small>
           </div>
@@ -369,7 +386,7 @@ onBeforeUnmount(() => { cancelRequested = true })
           <div class="step-head"><i>2</i><h2>我的商品图</h2><small>上传我的商品图 · 最多 {{ MAX_PRODUCT_IMAGES }} 张</small></div>
           <div class="product-grid" @dragover.prevent @drop.prevent="onProductDrop">
             <div v-for="(photo, index) in products" :key="index" class="product-thumb">
-              <img :src="asDataUrl(photo.jpeg)" alt="我的商品图">
+              <img :src="asDataUrl(photo.jpeg)" alt="我的商品图" title="双击预览" @dblclick="previewUrl = asDataUrl(photo.jpeg)">
               <button class="remove" type="button" aria-label="移除这张商品图" :disabled="running" @click="removeProduct(index)"><X :size="13" /></button>
             </div>
             <label v-if="products.length < MAX_PRODUCT_IMAGES" class="product-add" aria-label="添加商品图">
@@ -437,8 +454,11 @@ onBeforeUnmount(() => { cancelRequested = true })
         <section class="panel preview-panel" aria-live="polite">
           <h2>效果图预览</h2>
           <div v-if="running" class="preview-stage busy">
-            <img v-if="runCurrent" :src="asDataUrl(runCurrent.jpeg)" alt="正在复刻的参考图">
-            <div class="busy-badge"><el-icon class="is-loading"><RefreshCw :size="14" /></el-icon>{{ runningStatus }}</div>
+            <div v-if="products[0]" class="busy-photo">
+              <img :src="asDataUrl(products[0].jpeg)" alt="正在制作的商品图">
+              <span class="busy-overlay" aria-hidden="true"><RefreshCw class="spin" :size="30" /></span>
+            </div>
+            <div class="busy-badge">{{ runningStatus }}</div>
             <el-progress :percentage="progressPercent" :show-text="false" />
           </div>
           <div v-else-if="activeItem" class="preview-stage">
@@ -493,6 +513,7 @@ onBeforeUnmount(() => { cancelRequested = true })
         </section>
       </div>
     </div>
+    <ElImageViewer v-if="previewUrl" :url-list="[previewUrl]" teleported hide-on-click-modal @close="previewUrl = ''" />
   </main>
 </template>
 
@@ -527,10 +548,13 @@ onBeforeUnmount(() => { cancelRequested = true })
 .select-actions button { height: 26px; padding: 0 10px; border: 1px solid #e8eaf0; border-radius: 6px; background: #fff; color: #697386; font-size: 12px; }
 .select-actions button:disabled { opacity: .5; }
 .parsed-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 300px; overflow: auto; padding: 2px; }
-.parsed-thumb { position: relative; aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; padding: 0; background: repeating-conic-gradient(#f0f1f5 0 25%, #fff 0 50%) 0/12px 12px; overflow: hidden; cursor: pointer; }
+.reference-card { position: relative; min-width: 0; max-width: 100%; }
+.upload-action { position: relative; width: 100%; display: grid; justify-items: center; gap: 5px; cursor: pointer; }
+.thumb, .product-thumb img { cursor: zoom-in; }
+.parsed-thumb { width: 100%; display: block; position: relative; aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; padding: 0; background: repeating-conic-gradient(#f0f1f5 0 25%, #fff 0 50%) 0/12px 12px; overflow: hidden; cursor: pointer; }
 .parsed-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .parsed-thumb.selected { border-color: #6558f5; }
-.pick-order { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: #6558f5; color: #fff; font-size: 11px; display: grid; place-items: center; }
+.pick-order { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: #6558f5; color: #fff; font-size: 11px; display: grid; place-items: center; }
 .dropzone { position: relative; display: grid; justify-items: center; gap: 5px; padding: 16px 12px; border: 1px dashed #a8a1de; background: #f8f7ff; border-radius: 9px; cursor: pointer; text-align: center; color: #6658d8; }
 .dropzone:focus-within { outline: 2px solid #6558f5; }
 .dropzone strong { font-size: 13px; color: #2c3440; }
@@ -548,7 +572,7 @@ onBeforeUnmount(() => { cancelRequested = true })
 .product-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .product-thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid #e8eaf0; background: repeating-conic-gradient(#f0f1f5 0 25%, #fff 0 50%) 0/12px 12px; }
 .product-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.product-thumb .remove { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: #202338cc; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.reference-card .remove, .product-thumb .remove { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: #202338cc; color: #fff; display: grid; place-items: center; cursor: pointer; }
 .product-add { aspect-ratio: 1; border: 1px dashed #b9b1f2; border-radius: 8px; background: #faf9ff; color: #6658d8; display: grid; place-items: center; cursor: pointer; position: relative; }
 .product-add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .mode-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -572,6 +596,10 @@ onBeforeUnmount(() => { cancelRequested = true })
 .preview-stage { position: relative; min-height: 380px; border-radius: 10px; background: #f7f8fb; border: 1px dashed #d5dbe5; display: grid; place-items: center; padding: 14px; }
 .preview-stage img { max-width: 100%; max-height: 520px; border-radius: 8px; box-shadow: 0 1px 4px #29305414; }
 .preview-stage.busy { grid-auto-rows: min-content; justify-items: center; align-content: center; gap: 14px; }
+.busy-photo { position: relative; max-width: 100%; overflow: hidden; border-radius: 8px; }
+.busy-photo img { display: block; filter: blur(8px); transform: scale(1.05); }
+.busy-overlay { position: absolute; inset: 0; display: grid; place-items: center; color: white; background: #20233630; }
+.busy-overlay svg { box-sizing: content-box; padding: 10px; border-radius: 50%; background: #23243899; }
 .busy-badge { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5044b7; background: #eeebfb; border-radius: 999px; padding: 6px 14px; }
 .preview-stage .el-progress { width: min(420px, 80%); }
 .preview-stage.empty { text-align: center; color: #9aa2b1; }
