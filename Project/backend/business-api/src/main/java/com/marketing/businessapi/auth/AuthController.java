@@ -1,3 +1,7 @@
+/*
+ * 文件职责：认证模块的 REST 控制器，提供验证码、注册、登录、登出、当前用户与密码找回接口（/api/v1/auth）。
+ * 主要内容：基于 JdbcTemplate 直接操作 users、auth_captcha_challenges、auth_verification_codes、auth_sessions 等表，依赖 BCrypt 加密、JavaMailSender/RestClient 发送验证码，并用 AWT 生成图形验证码。
+ */
 package com.marketing.businessapi.auth;
 
 import jakarta.validation.Valid;

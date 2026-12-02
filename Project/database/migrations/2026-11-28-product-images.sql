@@ -1,3 +1,5 @@
+-- 脚本用途：图片生成输入输出建表迁移。
+-- 主要内容：新建 generation_image_inputs（每个任务一条，含参考素材与 brief、重试次数）与 generation_image_outputs（按 image_role 记录出图模型、尺寸与耗时）两张表，含指向 generation_tasks 与 marketing_assets 的外键。
 CREATE TABLE IF NOT EXISTS generation_image_inputs (
     task_id VARCHAR(64) NOT NULL PRIMARY KEY,
     reference_asset_id VARCHAR(64) NOT NULL,

@@ -1,3 +1,6 @@
+"""
+测试目标：run_copy_workflow 的核心编排与失败处理，用 FakeModel 模拟模型输出。覆盖：已确认事实进入提示词并记录图节点执行序列、未知事实引用被拒绝、模型异常不暴露供应商信息、模型未配置时返回安全的 MODEL_NOT_CONFIGURED 失败。
+"""
 import json
 import unittest
 from types import SimpleNamespace

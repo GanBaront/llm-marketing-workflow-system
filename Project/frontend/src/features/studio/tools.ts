@@ -1,3 +1,5 @@
+// 文件职责：创作工作空间 AI 工具的元数据定义。
+// 主要内容：导出 studioTools 常量数组（文案、详情图、爆款复刻、抠图、去水印、精修六个工具的 key/标题/图标/描述）、StudioTool 类型与 toolPath 路由路径函数。
 import { Camera, Eraser, Images, PenLine, Scissors, WandSparkles } from 'lucide-vue-next'
 
 export const studioTools = [

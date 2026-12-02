@@ -1,3 +1,7 @@
+/*
+ * 文件职责：图像工具的 AI 编排服务 HTTP 客户端，转发去水印（watermark-erase）与产品精修（product-retouch）请求。
+ * 主要内容：用 RestClient 携带内部令牌提交图片处理请求（长超时 375 秒），并将服务的 422 错误映射为带错误码的 AiOrchestratorException。
+ */
 package com.marketing.businessapi.imagetools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

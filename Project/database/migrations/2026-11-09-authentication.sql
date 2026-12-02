@@ -1,3 +1,5 @@
+-- 脚本用途：用户认证功能建表迁移。
+-- 主要内容：新建 users、auth_verification_codes、auth_sessions、auth_captcha_challenges 四张认证相关表，含账号唯一键、令牌哈希唯一键、验证码与验证码会话索引及外键。
 CREATE TABLE IF NOT EXISTS `users` (
   `user_id` VARCHAR(64) NOT NULL,
   `account` VARCHAR(254) NOT NULL,

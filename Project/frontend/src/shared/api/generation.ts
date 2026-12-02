@@ -1,3 +1,5 @@
+// 文件职责：AI 内容生成模块的 API 封装，调用后端生成任务与商品图片分析接口。
+// 主要内容：导出 GenerationMode/CopyTone/TaskStatus 等类型及 GenerationTask、WorkflowTrace 等数据结构，generationApi 提供图片分析、任务创建/查询/列表与图片重试。
 import { http } from './http'
 import type { ImageRole } from '../imageRoles'
 

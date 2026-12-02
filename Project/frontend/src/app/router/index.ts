@@ -1,3 +1,5 @@
+// 文件职责：应用路由配置，定义全部页面路由与全局登录守卫。
+// 主要内容：导出默认 router 实例，包含工作空间、AI 工具、商品/品牌/素材等内容管理路由；beforeEach 通过 /v1/auth/me 校验登录态。
 import { createRouter, createWebHistory } from 'vue-router'
 import { studioTools, toolPath } from '../../features/studio/tools'
 import { http } from '../../shared/api/http'

@@ -1,3 +1,7 @@
+"""
+文件职责：把已发布的类别知识文档截取成片段，注入文案生成的模型上下文。
+主要内容：excerpts 将 PublishedKnowledge 正文按 280 字分段产出引用条目；include_knowledge 按类别与渠道筛选文档、轮流截取各文档片段，在上下文预算（CONTEXT_CHAR_BUDGET 与基础长度 +1200）内最多放入 4 条，写入 context["category_knowledge"]。
+"""
 import re
 from itertools import zip_longest
 

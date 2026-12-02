@@ -1,3 +1,7 @@
+"""
+文件职责：阿里云百炼图像能力（图像生成与视觉理解）的统一访问层。
+主要内容：call_bailian 调用百炼兼容模式接口并把 HTTP 错误映射为 ImageProblem；fetch_result 校验并下载签名图片地址；MODULES 定义十个电商出图模块（首图、卖点、场景等）及角色场景/排版指引；analyze_photo 用视觉模型观察原图产出描述与出图方案（plan_shots/parse_focus），generate_photo 按模块生成单张商品宣传图。
+"""
 import json
 import math
 import os

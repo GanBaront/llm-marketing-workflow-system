@@ -1,3 +1,7 @@
+/*
+ * 文件职责：认证接口的 HTTPS 传输安全拦截器（HandlerInterceptor）。
+ * 主要内容：在 require-https 开启时对非 HTTPS 请求返回 426 状态码及 JSON 错误响应（含 traceId）。
+ */
 package com.marketing.businessapi.auth;
 
 import jakarta.servlet.http.HttpServletRequest;

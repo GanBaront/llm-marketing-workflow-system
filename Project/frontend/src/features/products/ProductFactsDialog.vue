@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：商品事实弹窗，展示某商品的事实清单（用户录入/图片观察/AI 推测三类来源），只有已确认的用户事实会传入文案生成。
+// 主要交互：添加新事实（含来源类型与来源说明）、用开关确认或撤销确认用户录入的事实。
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { catalogApi, type FactSource, type ProductFact } from '../../shared/api/catalog'

@@ -1,3 +1,6 @@
+"""
+测试目标：watermarks.py 水印擦除。覆盖：擦除各类叠加营销元素（水印、品牌名、LOGO 贴、角标等）的提示词要素与负面提示词、横图/方图画布选择、缺少成图地址报 IMAGE_MODEL_INVALID_OUTPUT、无法解码参考图报 IMAGE_INVALID。
+"""
 import base64
 import io
 import unittest

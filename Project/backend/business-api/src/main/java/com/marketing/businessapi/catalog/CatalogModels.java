@@ -1,3 +1,7 @@
+/*
+ * 文件职责：商品目录模块的数据模型定义。
+ * 主要内容：包含品牌请求/摘要/分页（BrandRequest、BrandSummary、BrandPage）、商品（ProductRequest、ManagedProduct、ManagedProductPage）与商品事实（ProductFactRequest、ProductFact、ConfirmFactRequest）等 record。
+ */
 package com.marketing.businessapi.catalog;
 
 import jakarta.validation.constraints.NotBlank;

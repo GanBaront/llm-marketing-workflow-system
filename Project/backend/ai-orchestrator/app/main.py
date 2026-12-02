@@ -1,3 +1,7 @@
+"""
+文件职责：FastAPI 应用与全部内部 HTTP 端点的定义。
+主要内容：app 暴露 /health 与 /internal/v1/generation/* 系列端点（文案 copy、商品图 product-image、图片分析 image-analysis、去水印 watermark-erase、精修 product-retouch、爆款复刻 remix/remix-parse）；中间件按端点限制请求体大小；require_internal_token 用 AI_INTERNAL_TOKEN 做 HMAC 常量时间比较认证；ImageProblem 异常统一转为 422 响应。
+"""
 import hmac
 import os
 

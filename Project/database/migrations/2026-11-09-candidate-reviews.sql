@@ -1,3 +1,5 @@
+-- 脚本用途：候选文案审核功能建表迁移。
+-- 主要内容：新建 candidate_reviews 表，含审核状态、审核人、意见等字段、状态与更新时间索引，以及指向 generation_candidates 的外键。
 CREATE TABLE IF NOT EXISTS `candidate_reviews` (
   `candidate_id` VARCHAR(64) NOT NULL,
   `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING',

@@ -1,3 +1,7 @@
+/*
+ * 文件职责：内容生成模块的数据模型定义。
+ * 主要内容：定义生成模式/文案语气/图片比例/任务状态枚举，任务创建与响应、候选文案、质量检查等模型，以及与 AI 编排服务交互的 SnakeCase 请求/响应 record（AiCopyResponse、WorkflowTrace 等）。
+ */
 package com.marketing.businessapi.generation;
 
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;

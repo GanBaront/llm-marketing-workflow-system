@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：素材管理页，以卡片网格展示营销图片素材，支持上传图片（可预先选择关联商品/活动）、按名称与状态筛选、分页浏览。
+// 主要交互：上传后刷新列表、编辑素材名称/关联/标签弹窗、启用停用切换、二次确认后永久删除素材。
 import { onMounted,ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { materialsApi,type Asset } from '../../shared/api/materials'

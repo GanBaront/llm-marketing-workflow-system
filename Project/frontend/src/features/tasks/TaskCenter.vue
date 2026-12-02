@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、活动、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
+// 主要交互：按关键词/商品/状态筛选，列表中有活跃任务时每 5 秒静默刷新，详情抽屉对处理中任务每 3 秒轮询，支持复制文案和通过 URL 参数 taskId 直达详情。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'

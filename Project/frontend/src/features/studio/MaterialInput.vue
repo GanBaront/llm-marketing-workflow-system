@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：商品物料上传组件，将选中的图片上传到素材库并关联指定商品/活动，展示已上传物料缩略图。
+// 主要交互：校验图片类型和 10 MB 大小限制，上传成功后 emit uploaded 事件，失败显示错误信息。
 import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { ImagePlus } from 'lucide-vue-next'

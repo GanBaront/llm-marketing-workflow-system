@@ -1,3 +1,7 @@
+/*
+ * 文件职责：图片生成任务的持久化组件，管理出图确认稿、原图读取、生成结果落盘与任务状态流转。
+ * 主要内容：创建任务时校验用途/标题/卖点/特写框等输入并保存 Brief，读取 marketing_assets 素材作为原图，生成的图片写入存储目录并登记到 marketing_assets 与 generation_image_outputs 表，支持失败任务一次性补图。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.fasterxml.jackson.core.JsonProcessingException;

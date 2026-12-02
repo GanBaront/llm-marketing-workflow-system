@@ -1,3 +1,5 @@
+// 文件职责：前端应用入口，创建 Vue 应用并挂载到页面。
+// 主要内容：注册 Pinia 状态管理与路由，按需异步注册 Element Plus 组件，最后挂载根组件 App.vue。
 import { createApp, defineAsyncComponent, type Component } from 'vue'
 import { createPinia } from 'pinia'
 import 'element-plus/dist/index.css'

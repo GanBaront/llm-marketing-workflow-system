@@ -1,3 +1,6 @@
+"""
+测试目标：chat_models.py 的视觉模型配置与调用。覆盖：缺少 API Key 或 Base URL 不合规时报 IMAGE_MODEL_NOT_CONFIGURED 且不发起请求、合法配置构建指定视觉模型、invoke_vision 发送图片与指令并返回内容与模型名、供应商错误（401/429）映射为不同 ImageProblem 错误码、未知异常保留通用错误码。
+"""
 import os
 import unittest
 from unittest.mock import patch

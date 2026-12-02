@@ -1,3 +1,7 @@
+/*
+ * 文件职责：爆款复刻的 AI 编排服务 HTTP 客户端，转发商品链接解析（remix-parse）与复刻生成（remix）请求。
+ * 主要内容：用 RestClient 携带内部令牌调用编排服务，读取超时设为 480 秒以兼容真实窗口扫码登录等慢场景，并将服务的 422 错误映射为带错误码的 AiOrchestratorException。
+ */
 package com.marketing.businessapi.remix;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

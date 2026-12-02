@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 组件职责：法律文档页，根据路由路径（/legal/privacy 或 /legal/terms）展示隐私政策或用户协议的说明文本。
 import { useRoute } from 'vue-router'
 const route=useRoute()
 const privacy=route.path.endsWith('privacy')

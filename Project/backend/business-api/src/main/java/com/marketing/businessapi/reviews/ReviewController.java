@@ -1,3 +1,7 @@
+/*
+ * 文件职责：候选文案审核模块的 REST 控制器，提供文案审核列表查询与审核决定接口（/api/v1/reviews）。
+ * 主要内容：联查 generation_candidates、generation_tasks、candidate_reviews、users 表分页展示待审/已审文案，用 INSERT ... ON DUPLICATE KEY UPDATE 记录审核结论，直接依赖 JdbcTemplate。
+ */
 package com.marketing.businessapi.reviews;
 
 import com.fasterxml.jackson.annotation.JsonInclude;

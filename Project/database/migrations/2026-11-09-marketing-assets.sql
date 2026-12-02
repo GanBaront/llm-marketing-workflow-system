@@ -1,3 +1,5 @@
+-- 脚本用途：营销素材管理建表迁移。
+-- 主要内容：新建 marketing_assets 表，含媒体类型、MIME、文件路径、标签 JSON 等字段，按类型/状态/时间、产品、活动的索引及对应外键。
 CREATE TABLE IF NOT EXISTS `marketing_assets` (
   `asset_id` VARCHAR(64) NOT NULL,
   `name` VARCHAR(200) NOT NULL,

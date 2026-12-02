@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 GenerationController 生成任务接口的请求/响应契约。
+ * 覆盖点：文本任务创建与状态查询；图片任务创建并返回素材化图片结果、失败重试与原图分析；一次规划全部十个模块及特写聚焦透传；未实现模式与非法载荷被拒绝。
+ */
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

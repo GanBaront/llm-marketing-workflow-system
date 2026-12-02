@@ -1,3 +1,7 @@
+/*
+ * 文件职责：知识库的发布内容检索组件，为 AI 内容生成挑选已发布资料。
+ * 主要内容：加载 category_aliases.json 别名映射将商品类目归一到知识库分类，select() 按分类与投放渠道筛选已发布版本（最多 6 条）返回 PublishedKnowledge 列表。
+ */
 package com.marketing.businessapi.knowledge;
 
 import com.fasterxml.jackson.core.type.TypeReference;

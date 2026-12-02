@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证知识资料从创建、编辑、审核到发布、修订、下线的完整生命周期（需环境变量 KNOWLEDGE_TEST_MYSQL）。
+ * 覆盖点：版本归属与审核权限、驳回后修订保留原文；仅线上版本可被检索且修订期间保留旧发布版；演示资料仅对演示商品可见并支持分类别名匹配。
+ */
 package com.marketing.businessapi.knowledge;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

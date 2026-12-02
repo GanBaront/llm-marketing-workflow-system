@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证在 MVC 切片环境下账号接口默认强制 HTTPS 的整体行为。
+ * 覆盖点：HTTP 请求在进入控制器、访问数据库之前即被拦截返回 426 HTTPS_REQUIRED。
+ */
 package com.marketing.businessapi.auth;
 
 import org.junit.jupiter.api.Test;

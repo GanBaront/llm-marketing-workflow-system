@@ -1,3 +1,7 @@
+/*
+ * 文件职责：商品目录的业务服务层，负责品牌、商品与商品事实的增删改查及校验。
+ * 主要内容：校验分页/状态参数、品牌与商品的存在性；商品事实按来源类型（用户录入/AI 推断等）处理，仅用户录入的事实可确认，数据操作委托 CatalogRepository。
+ */
 package com.marketing.businessapi.catalog;
 
 import com.marketing.businessapi.catalog.CatalogModels.*;

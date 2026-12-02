@@ -1,3 +1,5 @@
+// 文件职责：商品目录模块的 API 封装，调用后端品牌、商品与商品事实相关接口。
+// 主要内容：导出 Page 分页类型及 Brand/Product/ProductFact 等接口定义，catalogApi 提供品牌与商品的增删改查、商品事实的查询/新增/确认。
 import { http } from './http'
 
 export interface Page<T> {

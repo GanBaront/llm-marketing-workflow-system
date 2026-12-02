@@ -1,3 +1,5 @@
+-- 脚本用途：文案工作流留痕迁移。
+-- 主要内容：通过 information_schema 幂等地为 generation_tasks 增加 workflow_trace JSON 列，用于记录本次文案工作流的模板、输入依据、模型配置与改写原因。
 USE `marketing_content_platform`;
 
 SET @trace_sql = IF(

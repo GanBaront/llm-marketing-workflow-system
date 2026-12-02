@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 AuthBootstrapInitializer 启动初始化账号的安全兜底逻辑。
+ * 覆盖点：未配置凭据时不做任何操作；仅用户表为空时写入 BCrypt 加密的初始账号；未显式接受条款则拒绝创建；已有账号时保持不动。
+ */
 package com.marketing.businessapi.auth;
 
 import org.junit.jupiter.api.Test;

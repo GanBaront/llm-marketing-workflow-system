@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 MaterialsController 上传与列表接口的入参防护。
+ * 覆盖点：不支持的 MIME 类型在写文件之前即被拒绝；非法分页大小返回 400，且均不触达数据库。
+ */
 package com.marketing.businessapi.materials;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

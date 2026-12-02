@@ -1,3 +1,7 @@
+/*
+ * 文件职责：应用启动时初始化首个管理账号（ApplicationRunner）。
+ * 主要内容：仅当 users 表为空且配置了 bootstrap 账号密码时，校验账号格式与密码强度后插入首个用户，依赖 JdbcTemplate 与 BCryptPasswordEncoder。
+ */
 package com.marketing.businessapi.auth;
 
 import org.springframework.beans.factory.annotation.Value;

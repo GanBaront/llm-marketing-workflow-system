@@ -1,3 +1,7 @@
+/*
+ * 文件职责：全局会话鉴权拦截器（HandlerInterceptor），保护 /api/v1/** 业务接口。
+ * 主要内容：校验 MCP_SESSION Cookie 与 auth_sessions 表中的会话哈希及有效期，通过后将 authenticatedUserId 写入请求属性，否则返回 401 JSON 响应。
+ */
 package com.marketing.businessapi.auth;
 
 import jakarta.servlet.http.*;

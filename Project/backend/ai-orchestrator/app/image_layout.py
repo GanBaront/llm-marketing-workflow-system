@@ -1,3 +1,7 @@
+"""
+文件职责：商品宣传图的版面排版与合成（Pillow 实现）。
+主要内容：ImageProblem 是图像链路统一的业务异常；decode_image 校验并解码上传图片；font 加载可用的中文字体；layout 依据标题与图内文字自动降级字号生成 Poster 版面；compose 把生成照片裁切填充画布、在底部渐暗文字带上排版标题与文字，输出 JPEG 字节。
+"""
 import io
 import os
 from dataclasses import dataclass

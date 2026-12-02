@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：类别知识库资料详情抽屉，支持新建/编辑资料草稿（标题、适用渠道、编辑指引），并处理提交审核、审核通过/退回、发布、停用和创建修订草稿等流转操作，展示完整版本记录。
+// 主要交互：按查看者权限（可编辑/可审核/可发布）动态渲染操作按钮，操作后刷新详情并通知父组件更新列表。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { categoryNames, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'

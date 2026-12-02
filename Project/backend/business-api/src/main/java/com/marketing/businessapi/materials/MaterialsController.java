@@ -1,3 +1,7 @@
+/*
+ * 文件职责：营销素材模块的 REST 控制器，提供素材的分页查询、上传、下载、更新与删除接口（/api/v1/materials）。
+ * 主要内容：上传时校验大小（10 MB）、MIME 类型与文件魔数并存入存储目录和 marketing_assets 表；删除遇引用冲突返回冲突提示，下载按存储路径读取文件并校验路径穿越。
+ */
 package com.marketing.businessapi.materials;
 
 import org.springframework.beans.factory.annotation.Value;

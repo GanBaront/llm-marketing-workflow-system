@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：商品图片生成任务的结果展示组件，按拍摄方案逐张展示生成的商品图（含特写局部说明、尺寸、耗时、模型信息），并支持查看原图与商品描述、下载图片。
+// 主要交互：未出图的镜头显示等待/未生成占位，任务失败且未重试过时提供"补生成缺少的图片"重试按钮并 emit retried 事件。
 import { computed, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { generationApi, type GenerationTask, type ProductImage } from '../../shared/api/generation'

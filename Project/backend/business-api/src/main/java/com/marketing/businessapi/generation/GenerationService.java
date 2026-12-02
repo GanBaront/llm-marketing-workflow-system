@@ -1,3 +1,7 @@
+/*
+ * 文件职责：文案生成任务的业务服务层，负责任务创建、查询列表与异步执行文案生成工作流。
+ * 主要内容：用信号量与线程池（24 并发）控制任务数量，组装商品/活动/已发布知识上下文后调用 AiOrchestratorClient 生成文案并落库，应用启动时将遗留 PROCESSING 任务标记失败。
+ */
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.generation.GenerationModels.*;

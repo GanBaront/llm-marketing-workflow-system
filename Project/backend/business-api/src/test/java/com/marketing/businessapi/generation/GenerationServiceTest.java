@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 GenerationService 文案任务创建与异步执行的核心逻辑。
+ * 覆盖点：纯文本任务入队后调用编排服务并把工作流结果持久化、推进进度；未实现的图片模式在创建任务之前即被拒绝。
+ */
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.generation.GenerationModels.*;

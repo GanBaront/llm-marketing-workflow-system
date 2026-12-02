@@ -1,3 +1,7 @@
+/*
+ * 文件职责：知识库的业务服务层，实现资料的多版本编辑与草稿-审核-发布-停用全流程流转。
+ * 主要内容：基于行锁（FOR UPDATE）与乐观修订号控制并发，按 Viewer 角色校验作者/审核人/发布人权限，直接通过 JdbcTemplate 操作 knowledge_articles、knowledge_versions 表。
+ */
 package com.marketing.businessapi.knowledge;
 
 import com.marketing.businessapi.knowledge.KnowledgeModels.*;

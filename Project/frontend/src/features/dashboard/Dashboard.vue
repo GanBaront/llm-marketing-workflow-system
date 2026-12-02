@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：数据概览页，展示生成任务、可用商品、营销活动、待审核文案四项指标卡片，以及任务状态分布和近期生成任务列表。
+// 主要交互：挂载时从后端拉取概览数据，支持手动刷新，加载中显示骨架屏、失败显示错误提示。
 import { onMounted, ref } from 'vue'
 import { http } from '../../shared/api/http'
 import { Activity, Package, Megaphone, ShieldCheck, RefreshCw, Sparkles } from 'lucide-vue-next'

@@ -1,3 +1,6 @@
+# 业务后端（business-api）Spring Boot 配置。
+# 要点：服务端口 8080；MySQL 数据源（marketing_content_platform 库）；AI 编排服务地址、内部令牌与超时。
+# 其余：邮件/短信验证码通道、知识库审核与发布人、认证安全策略、素材存储目录等均可通过环境变量覆盖。
 server:
   port: ${SERVER_PORT:8080}
   forward-headers-strategy: framework

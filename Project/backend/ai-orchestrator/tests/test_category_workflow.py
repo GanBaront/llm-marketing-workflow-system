@@ -1,3 +1,6 @@
+"""
+测试目标：run_copy_workflow 按商品类别（生鲜/数码/通用）的端到端行为，用 ScriptedModel 模拟模型输出。覆盖：生鲜事实按模板字段筛选并记录节点、数码续航无依据触发一次改写、产地缺失改写后仍失败、数值/型号/接口/平台不可借用无关证据、改写失败时保留上下文与节点错误、渠道决定字段优先级且上下文预算不截断整条事实。
+"""
 import json
 import unittest
 from types import SimpleNamespace

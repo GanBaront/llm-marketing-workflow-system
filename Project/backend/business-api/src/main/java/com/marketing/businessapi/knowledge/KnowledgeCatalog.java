@@ -1,3 +1,7 @@
+/*
+ * 文件职责：知识库的数据查询层（Repository），负责资料列表与详情的读取。
+ * 主要内容：按分类/状态/关键词分页查询最新版本摘要，联查 users 表补充作者/审核人/发布人名称，并提供带 FOR UPDATE 行锁的文章头信息查询 lock()。
+ */
 package com.marketing.businessapi.knowledge;
 
 import com.marketing.businessapi.knowledge.KnowledgeModels.*;

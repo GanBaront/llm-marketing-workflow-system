@@ -1,3 +1,7 @@
+/*
+ * 文件职责：Spring MVC 配置类，为业务接口注册会话鉴权拦截器。
+ * 主要内容：在 session-enabled 开启且数据库可用时，将 SessionInterceptor 挂载到 /api/v1/** 并排除 /api/v1/auth/**。
+ */
 package com.marketing.businessapi.auth;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.ObjectProvider;

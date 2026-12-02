@@ -1,3 +1,7 @@
+/*
+ * 文件职责：工作台仪表盘的 REST 控制器，提供运营概览数据接口（/api/v1/dashboard）。
+ * 主要内容：汇总启用商品数、活动数、待审核文案数、各状态生成任务分布及最近 8 条任务，全部通过 JdbcTemplate 聚合查询实现。
+ */
 package com.marketing.businessapi.dashboard;
 
 import org.springframework.jdbc.core.JdbcTemplate;

@@ -1,3 +1,6 @@
+"""
+测试目标：published_knowledge 注入文案工作流（copy_knowledge.include_knowledge）。覆盖：仅匹配类别与渠道的资料进入提示词与 workflow_trace、知识 id 不能作为商品事实引用、事实优先于知识的预算占用且长指导被截断。
+"""
 import json
 import unittest
 

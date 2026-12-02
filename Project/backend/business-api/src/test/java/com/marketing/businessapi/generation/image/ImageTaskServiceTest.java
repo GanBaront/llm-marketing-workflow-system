@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 ImageTaskService 图片任务渲染、装配与分析的内存单元逻辑。
+ * 覆盖点：按计划顺序渲染各模块并保留部分成功结果、失败重试只补缺失图；结果按确认计划排序并暴露原图摘要；分析的参数校验与确认事实绑定；特写聚焦框规则与 JPEG 解码尺寸校验。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

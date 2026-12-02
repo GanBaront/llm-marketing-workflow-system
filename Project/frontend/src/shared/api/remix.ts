@@ -1,3 +1,5 @@
+// 文件职责：爆款复刻模块的 API 封装，调用后端 /api/v1/remix 接口。
+// 主要内容：导出 RemixMode/RemixKind 等类型与 remixApi（解析爆款链接提取参考图 parseLink、按参考图复刻商品图 generate），及 asDataUrl 工具函数。
 import { http } from './http'
 
 /** 爆款复刻：解析爆款商品链接取参考图，再把选中的参考图逐张复刻到商家的商品上。 */

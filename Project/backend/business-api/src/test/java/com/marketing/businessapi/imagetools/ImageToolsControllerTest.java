@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 ImageToolsController 图片工具接口（去水印、商品精修）的请求处理契约。
+ * 覆盖点：成功返回图像模型编辑结果；拒绝不支持的 MIME、无法解码及超限图片；AI 服务异常统一映射为 503。
+ */
 package com.marketing.businessapi.imagetools;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

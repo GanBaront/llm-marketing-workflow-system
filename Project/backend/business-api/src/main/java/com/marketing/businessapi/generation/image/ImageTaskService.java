@@ -1,3 +1,7 @@
+/*
+ * 文件职责：商品详情图（IMAGE_ONLY）生成任务的业务服务层，负责任务创建、重试与异步逐张出图。
+ * 主要内容：复用生成线程池逐 shot 调用 ImageOrchestratorClient 渲染并保存成功图片、遇不可重试错误提前中止；analyze() 调用视觉模型分析原图生成出图方案，withImages() 将已保存图片装配进任务响应。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;

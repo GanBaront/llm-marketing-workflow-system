@@ -1,3 +1,7 @@
+/*
+ * 文件职责：AI 编排服务的 HTTP 客户端，调用 /internal/v1/generation/copy 生成文案。
+ * 主要内容：用 RestClient 携带内部令牌与超时头调用编排服务并校验响应结构；请求体超限时逐级裁剪知识条目，失败时抛出带错误码的 AiOrchestratorException。
+ */
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.generation.GenerationModels.AiCopyResponse;

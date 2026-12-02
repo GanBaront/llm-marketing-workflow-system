@@ -1,3 +1,5 @@
+// 文件职责：类别知识库模块的 API 封装，调用后端 /api/v1/knowledge 接口。
+// 主要内容：导出 Category/Status/Article/Version 等类型与 knowledgeApi（文章列表、详情、创建、编辑、修订及审核动作），另附 errorMessage 与 displayTime 工具函数。
 import { isAxiosError } from 'axios'
 import { http } from './http'
 

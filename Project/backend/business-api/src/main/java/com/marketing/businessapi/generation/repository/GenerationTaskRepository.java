@@ -1,3 +1,7 @@
+/*
+ * 文件职责：生成任务的数据访问层（Repository），操作 generation_tasks 及其候选文案、质量检查、节点执行等关联表。
+ * 主要内容：负责任务落库、进度/失败/完成状态更新、重启后中断任务清理，以及带商品与活动联查的分页列表；用 Jackson 序列化标签、元数据与工作流快照。
+ */
 package com.marketing.businessapi.generation.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;

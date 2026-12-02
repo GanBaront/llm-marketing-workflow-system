@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 AuthController 注册、登录、验证码、找回密码、登出等核心认证流程。
+ * 覆盖点：注册参数与弱口令校验、BCrypt 哈希落库、验证码限流与光栅图输出、登录安全 Cookie 与令牌哈希持久化、失败锁定计数、重置码防枚举与全会话吊销、登出吊销会话并清除 Cookie。
+ */
 package com.marketing.businessapi.auth;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

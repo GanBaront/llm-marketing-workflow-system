@@ -1,3 +1,5 @@
+// 文件职责：营销活动模块的 API 封装，调用后端 /api/v1/campaigns 接口。
+// 主要内容：导出 Campaign、CampaignInput 类型与 CampaignStatus 枚举，以及 campaignApi（活动列表查询、详情获取、新增/更新）。
 import { http } from './http'
 import type { CopyTone } from './generation'
 import type { Page } from './catalog'

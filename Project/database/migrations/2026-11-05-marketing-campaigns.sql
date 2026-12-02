@@ -1,3 +1,5 @@
+-- 脚本用途：营销活动功能迁移。
+-- 主要内容：新建 marketing_campaigns 表；幂等地为 generation_tasks 增加 campaign_id 列、idx_generation_tasks_campaign_created 与 idx_generation_tasks_campaign_product 索引、fk_generation_tasks_campaign_product 外键。
 USE `marketing_content_platform`;
 
 CREATE TABLE IF NOT EXISTS `marketing_campaigns` (

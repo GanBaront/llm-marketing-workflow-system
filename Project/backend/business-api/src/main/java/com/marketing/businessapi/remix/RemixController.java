@@ -1,3 +1,7 @@
+/*
+ * 文件职责：爆款复刻工作台的 REST 控制器，提供商品链接解析（/api/v1/remix/parse-link）与复刻图生成（/api/v1/remix/generate）接口。
+ * 主要内容：校验链接合法性、复刻程度/类型/画幅参数及 3 MB 以内的 base64 商品图后，委托 AI 编排服务解析参考图或逐张生成复刻图。
+ */
 package com.marketing.businessapi.remix;
 
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;

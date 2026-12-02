@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：品牌管理页，以表格分页展示品牌资料，支持按关键词和状态筛选，并通过弹窗新建/编辑品牌（名称、定位、语气、视觉规范、状态）。
+// 主要交互：搜索与状态筛选、分页加载、打开弹窗填写表单并保存到后端。
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { catalogApi, type Brand, type BrandInput } from '../../shared/api/catalog'

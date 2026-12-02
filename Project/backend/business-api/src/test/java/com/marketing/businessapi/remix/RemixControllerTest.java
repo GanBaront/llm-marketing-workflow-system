@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 RemixController 商品同款（链接解析 + 图生图）接口的请求处理契约。
+ * 覆盖点：解析链接返回页面图片并拒绝非公开 HTTP 地址；生成返回图像模型结果并校验模式/用途/画布/要求及商品图合法性；AI 服务异常映射为 503。
+ */
 package com.marketing.businessapi.remix;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

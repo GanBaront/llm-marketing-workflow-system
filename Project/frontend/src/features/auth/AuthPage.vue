@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：认证页面，按路由模式提供登录、注册（可由环境变量关闭）和忘记密码三种表单，左侧为品牌宣传区。
+// 主要交互：表单校验（账号格式/密码强度/图形验证码）、发送邮箱或短信验证码（60 秒倒计时）、提交后跳转登录或工作台。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
 import axios from 'axios'

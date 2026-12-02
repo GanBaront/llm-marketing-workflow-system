@@ -1,3 +1,7 @@
+/*
+ * 文件职责：商品目录的数据访问层（Repository），操作 brands、products、product_facts 表。
+ * 主要内容：提供品牌/商品的分页查询与增改、存在性检查，以及商品事实的查询、插入与确认状态更新，均基于 JdbcTemplate 动态拼接筛选条件。
+ */
 package com.marketing.businessapi.catalog.repository;
 
 import com.marketing.businessapi.catalog.CatalogModels.*;

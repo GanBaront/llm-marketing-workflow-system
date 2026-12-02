@@ -1,3 +1,7 @@
+"""
+文件职责：商品宣传图生成的端到端流程（LangGraph 编排）。
+主要内容：ImageRequest/AnalysisRequest/Focus 等 pydantic 请求模型（Focus 校验近景框）；analyze 调用 bailian_images.analyze_photo 产出图片方案；prepare→edit→typeset 三节点 StateGraph——prepare 组装模型输入（近景模块按 focus 框裁局部），edit 调用图像模型生成照片，typeset 排版合成；render_image 是入口，返回 base64 JPEG 与尺寸信息。
+"""
 import base64
 import io
 from typing import Literal, TypedDict

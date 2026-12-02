@@ -1,3 +1,5 @@
+-- 脚本用途：品类知识库建表迁移。
+-- 主要内容：新建 knowledge_articles 文章主表与 knowledge_versions 版本表，版本表含草稿、审核、发布、下线的状态与时间字段，及外键与发布/更新索引。
 USE `marketing_content_platform`;
 
 CREATE TABLE IF NOT EXISTS knowledge_articles (

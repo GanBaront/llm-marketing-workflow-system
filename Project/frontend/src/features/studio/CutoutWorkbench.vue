@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：一键抠图工作台，上传商品照片后在浏览器本地（Web Worker 加载模型）识别主体并去除背景，右侧用 ComparePreview 对比原图与效果。
+// 主要交互：点击/拖拽上传图片、选择透明背景或纯白底输出、高级设置切换边缘处理方式、抠图完成后下载结果。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronRight, Image as ImageIcon, Sparkles, Upload } from 'lucide-vue-next'
 import ComparePreview from './ComparePreview.vue'

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：营销活动新建/编辑弹窗，以四步向导（活动信息、商品与客群、渠道与主题、确认）收集活动资料并在最后一步汇总。
+// 主要交互：分步校验与上一步/下一步切换、多选营销渠道、编辑时回填活动数据，提交时向父组件 emit save 事件。
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { Product } from '../../shared/api/catalog'

@@ -1,3 +1,7 @@
+/*
+ * 文件职责：商品目录模块的 REST 控制器，提供品牌、商品管理与商品事实的增删改查接口。
+ * 主要内容：品牌（/api/v1/brands）、商品（/api/v1/management/products）的分页/创建/更新，以及商品事实（/api/v1/products/{id}/facts）的查询、添加与确认接口，均委托 CatalogService。
+ */
 package com.marketing.businessapi.catalog;
 
 import com.marketing.businessapi.catalog.CatalogModels.*;

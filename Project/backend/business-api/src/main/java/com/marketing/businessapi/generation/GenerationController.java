@@ -1,3 +1,7 @@
+/*
+ * 文件职责：内容生成模块的 REST 控制器，提供可用商品查询、生成任务的创建/详情/列表、图片重试与商品图分析接口。
+ * 主要内容：按任务模式分发——TEXT_ONLY 委托 GenerationService、IMAGE_ONLY 委托 ImageTaskService（图文协同暂未开放），并支持对失败图片任务重新生成。
+ */
 package com.marketing.businessapi.generation;
 
 import com.marketing.businessapi.generation.GenerationModels.*;

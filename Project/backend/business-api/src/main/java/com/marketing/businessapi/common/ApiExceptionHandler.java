@@ -1,3 +1,7 @@
+/*
+ * 文件职责：全局 REST 异常处理器（RestControllerAdvice），统一接口错误响应格式。
+ * 主要内容：将 ResponseStatusException 与参数校验异常转换为带错误码（RESOURCE_NOT_FOUND、VALIDATION_FAILED 等）和 traceId 的 ApiError JSON 响应。
+ */
 package com.marketing.businessapi.common;
 
 import com.marketing.businessapi.generation.GenerationModels.ApiError;

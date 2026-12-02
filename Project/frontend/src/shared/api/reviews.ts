@@ -1,3 +1,5 @@
+// 文件职责：审核管理模块的 API 封装，调用后端 /api/v1/reviews 接口。
+// 主要内容：导出 ReviewItem、ReviewPage 类型，及 getReviews（按状态分页查询待审内容）与 decideReview（通过/退回审核）两个函数。
 import { http } from './http'
 
 export interface ReviewItem {

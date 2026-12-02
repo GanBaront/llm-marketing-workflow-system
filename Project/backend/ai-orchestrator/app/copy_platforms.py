@@ -1,3 +1,7 @@
+"""
+文件职责：多平台文案的平台风格定义、系统指令生成与平台相关质量检查。
+主要内容：PLATFORM_STYLES 定义小红书、抖音电商、微信视频号、拼多多电商、淘宝电商五个平台的写作风格；resolve_brief 解析活动渠道或工作台 brief 中的平台列表；platform_instructions 生成平台文体系统指令；check_platform_claims 校验价格/优惠/卖点等表述有已确认事实支撑；check_platform_sections 校验多平台文案按【平台名】分篇且顺序正确。
+"""
 import re
 
 from .schemas import QualityCheck

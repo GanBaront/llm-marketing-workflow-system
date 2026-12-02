@@ -1,3 +1,7 @@
+/*
+ * 文件职责：Spring MVC 配置类，为认证相关接口注册传输安全拦截器。
+ * 主要内容：按 app.auth.require-https 配置构建 AuthTransportInterceptor，并挂载到 /api/v1/auth/** 路径。
+ */
 package com.marketing.businessapi.auth;
 
 import org.springframework.beans.factory.annotation.Value;

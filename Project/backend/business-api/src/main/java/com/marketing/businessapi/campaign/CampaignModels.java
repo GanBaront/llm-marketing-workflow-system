@@ -1,3 +1,7 @@
+/*
+ * 文件职责：营销活动模块的数据模型定义。
+ * 主要内容：包含活动创建/更新请求 CampaignRequest（含渠道列表、文案语气、状态校验）、响应实体 Campaign 及分页 CampaignPage。
+ */
 package com.marketing.businessapi.campaign;
 
 import jakarta.validation.constraints.NotBlank;

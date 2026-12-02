@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 SessionInterceptor 基于会话 Cookie 的鉴权拦截逻辑。
+ * 覆盖点：有效会话将用户 ID 写入请求属性；无效会话返回 401 且不回显令牌；会话查询 SQL 排除被禁用账号。
+ */
 package com.marketing.businessapi.auth;
 
 import jakarta.servlet.http.Cookie;

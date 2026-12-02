@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 ReviewController 审核列表与审核决策接口的行为。
+ * 覆盖点：待审核列表分页查询与 APPROVED 过滤条件；非法决策状态被拒绝；决策记录写入操作人用户 ID。
+ */
 package com.marketing.businessapi.reviews;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证知识库演示种子 SQL 脚本的导入幂等性（需环境变量 KNOWLEDGE_TEST_MYSQL）。
+ * 覆盖点：重复导入后每条资料正文均为完整段落；已下线的演示资料不会被重新激活。
+ */
 package com.marketing.businessapi.knowledge;
 
 import org.junit.jupiter.api.Test;

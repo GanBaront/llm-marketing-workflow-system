@@ -1,3 +1,7 @@
+/*
+ * 文件职责：营销活动的数据访问层（Repository），操作 marketing_campaigns 表。
+ * 主要内容：提供活动分页查询、详情、插入、更新、存在性检查及关联任务/商品状态查询；用 Jackson 将渠道列表序列化为 JSON 存储，并提供给 AI 编排的活动提示词上下文 findPromptContext。
+ */
 package com.marketing.businessapi.campaign.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;

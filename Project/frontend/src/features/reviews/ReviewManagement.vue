@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：审核管理页，按状态（待审核/已通过/已驳回/全部）分页展示 AI 生成的候选文案供人工审核。
+// 主要交互：对待审核文案执行通过（需确认）或驳回（弹窗必填原因）操作，提交后刷新列表。
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CircleCheck, RefreshCw, ShieldCheck, X } from 'lucide-vue-next'

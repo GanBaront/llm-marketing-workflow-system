@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 组件职责：工作流追踪面板，展示文案生成任务的执行记录：类别分支与模板版本、目标平台、模型参数、选入的商品事实与类别知识资料、触发改写原因，以及各执行节点的耗时与状态。
 import { computed } from 'vue'
 import type { WorkflowTrace } from '../../shared/api/generation'
 

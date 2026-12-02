@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：营销活动管理页，以表格分页展示活动列表，支持按关键词、商品、状态筛选，并承载新建/编辑弹窗与活动详情抽屉。
+// 主要交互：筛选与分页、打开编辑器对话框保存活动、查看详情抽屉、从活动跳转生成工作台发起文案创作。
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

@@ -1,3 +1,7 @@
+"""
+文件职责：文案生成的 LangGraph 工作流编排（prepare → generate → 质量检查 → 改写 → finalize）。
+主要内容：create_chat_model 从 DEEPSEEK/OPENAI 环境变量构建 ChatOpenAI；run_copy_workflow 组装上下文、调用模型产出文案候选、执行类别与平台质量检查，未通过时有一次改写机会，记录每个节点的 NodeExecution 并汇总 WorkflowSnapshot；WorkflowFailure 把内部失败映射为安全的错误码与用户提示。
+"""
 import json
 import os
 import time

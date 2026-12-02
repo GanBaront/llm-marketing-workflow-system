@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证关闭自助注册（registration-enabled=false）后注册入口的整体行为。
+ * 覆盖点：注册验证码发放与注册请求分别被拒绝，且不触达数据库和邮件服务。
+ */
 package com.marketing.businessapi.auth;
 
 import com.marketing.businessapi.common.ApiExceptionHandler;

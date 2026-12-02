@@ -1,3 +1,5 @@
+-- 脚本用途：AI 文案工作流相关迁移。
+-- 主要内容：通过 information_schema 幂等地为 generation_candidates 增加 metadata JSON 列；新建 generation_node_executions 节点执行记录表。
 USE `marketing_content_platform`;
 
 SET @has_metadata_column = (

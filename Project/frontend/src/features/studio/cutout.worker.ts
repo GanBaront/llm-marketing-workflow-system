@@ -1,3 +1,5 @@
+// 文件职责：一键抠图的 Web Worker，在后台用 ONNX 模型（u2netp）执行图片主体分割。
+// 主要内容：加载 onnxruntime-web WASM 会话，将图片预处理为模型输入张量，生成 alpha 蒙版合成透明背景 PNG 并通过 postMessage 回传结果。
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm'
 import wasmUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url'
 import moduleUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url'

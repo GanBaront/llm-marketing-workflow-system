@@ -1,3 +1,7 @@
+/*
+ * 文件职责：知识库模块的数据模型定义。
+ * 主要内容：定义分类/状态/动作枚举（Category、Status、Action），以及创建、编辑、新版本、审批决策等请求 record 和 Viewer、Summary、Version、Detail、Page 等响应模型。
+ */
 package com.marketing.businessapi.knowledge;
 
 import jakarta.validation.Valid;

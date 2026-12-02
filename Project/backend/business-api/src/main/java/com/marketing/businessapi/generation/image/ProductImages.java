@@ -1,3 +1,7 @@
+/*
+ * 文件职责：商品详情图生成模块的数据模型与常量定义。
+ * 主要内容：定义 10 种出图模块用途枚举 Role（含特写标记）、出图确认稿 Brief/Shot、AI 分析方案 Plan、渲染结果 Rendered 等 record，以及最大出图张数与特写框坐标上限常量。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;

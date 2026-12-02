@@ -1,3 +1,7 @@
+/*
+ * 文件职责：知识库模块的 REST 控制器，提供资料的分页查询、详情、创建、编辑、新版本与审批动作接口（/api/v1/knowledge）。
+ * 主要内容：从请求属性中取登录用户后委托 KnowledgeService，支持 SUBMIT/APPROVE/REJECT/PUBLISH/RETIRE 等版本流转动作。
+ */
 package com.marketing.businessapi.knowledge;
 
 import com.marketing.businessapi.knowledge.KnowledgeModels.*;

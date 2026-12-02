@@ -1,3 +1,4 @@
+// 文件职责：Vite 构建配置，含 Vue 插件、Worker 格式、分包策略、开发代理（/api → localhost:8080）。
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 

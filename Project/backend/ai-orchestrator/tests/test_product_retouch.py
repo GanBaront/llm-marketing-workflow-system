@@ -1,3 +1,6 @@
+"""
+测试目标：product_retouch.py 商品精修。覆盖：修复瑕疵与保持外观的提示词要素、负面提示词、横图/方图分别请求宽/方画布、缺少成图地址报 IMAGE_MODEL_INVALID_OUTPUT、无法解码的参考图报 IMAGE_INVALID。
+"""
 import base64
 import io
 import unittest

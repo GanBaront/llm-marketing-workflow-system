@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：宣传文案生成工作台，左侧为创作设置（选择商品、上传关联物料、目标平台、语气、补充要求），右侧展示任务进度与生成的候选文案、标签和质量检查结果。
+// 主要交互：支持从营销活动带参进入（固定商品与渠道）、提交生成任务并轮询状态、切换候选方案、复制文案、失败重试与重新生成。
 import { computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import {

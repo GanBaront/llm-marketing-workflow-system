@@ -1,3 +1,7 @@
+/*
+ * 文件职责：图像编排服务的 HTTP 客户端，调用商品图渲染（product-image）与原图分析（image-analysis）端点。
+ * 主要内容：用 RestClient 携带内部令牌提交渲染/分析请求，严格校验返回图片的尺寸与像素规格，并将服务的 422 错误映射为带错误码的 AiOrchestratorException。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

@@ -1,3 +1,7 @@
+/*
+ * 测试目标：对两个演示商品执行端到端真人出图验证（需环境变量 RUN_LIVE_PRODUCT_IMAGES）。
+ * 覆盖点：读取演示原图后创建或复用既有图片任务，轮询至完成并校验各模块成图文件、尺寸与所用模型。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.marketing.businessapi.generation.GenerationModels.*;

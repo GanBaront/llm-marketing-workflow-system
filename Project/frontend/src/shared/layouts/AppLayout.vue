@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 组件职责：应用主布局，提供左侧品牌区、分组侧边导航（含"AI 内容生成"可展开子菜单）、顶栏面包屑和退出登录，内嵌 router-view 渲染页面内容。
+// 主要交互：根据当前路由高亮导航项并联动子菜单展开状态，加载当前账号信息并支持退出登录。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'

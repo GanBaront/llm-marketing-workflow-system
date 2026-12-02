@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 AuthTransportInterceptor 对账号接口传输安全（HTTPS）的强制控制。
+ * 覆盖点：非 HTTPS 请求被拒绝并返回 426 与 HTTPS_REQUIRED；secure 请求正常放行。
+ */
 package com.marketing.businessapi.auth;
 
 import org.junit.jupiter.api.Test;

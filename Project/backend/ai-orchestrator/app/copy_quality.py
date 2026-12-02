@@ -1,3 +1,7 @@
+"""
+文件职责：文案候选的事实一致性与风险词质量检查。
+主要内容：normalized/quantities 做文本与数量值归一化；check_candidate 检查 fact_ids 引用有效性、风险词（治疗、百分之百有效等），并按类别执行生鲜（产地、储存、保鲜时长）或数码（型号、接口、兼容平台、续航）的专项核对，返回 QualityCheck 列表。
+"""
 import re
 import unicodedata
 

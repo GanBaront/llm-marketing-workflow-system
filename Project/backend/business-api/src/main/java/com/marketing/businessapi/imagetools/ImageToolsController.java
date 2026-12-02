@@ -1,3 +1,7 @@
+/*
+ * 文件职责：图像工具工作台的 REST 控制器，提供去水印与产品精修两个图片处理接口（/api/v1/image-tools）。
+ * 主要内容：对本地上传的 base64 图片做格式与 3 MB 大学校验后，转发给 AI 编排服务处理并直接返回编辑结果，不涉及商品或任务记录。
+ */
 package com.marketing.businessapi.imagetools;
 
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;

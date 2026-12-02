@@ -1,3 +1,5 @@
+// 文件职责：宣传文案生成工作台的状态管理组合式函数，负责任务提交与轮询。
+// 主要内容：导出 useGenerationWorkbench，封装商品/活动加载、文案任务创建（generationApi）、按递增间隔轮询任务结果与文案复制。
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { AxiosError } from 'axios'
 import { useRoute } from 'vue-router'

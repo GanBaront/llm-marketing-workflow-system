@@ -1,3 +1,7 @@
+/*
+ * 文件职责：营销活动模块的 REST 控制器，提供活动的分页查询、详情、创建与更新接口（/api/v1/campaigns）。
+ * 主要内容：支持按关键词、商品、状态筛选与分页，请求经 Bean Validation 校验后委托 CampaignService 处理。
+ */
 package com.marketing.businessapi.campaign;
 
 import com.marketing.businessapi.campaign.CampaignModels.*;

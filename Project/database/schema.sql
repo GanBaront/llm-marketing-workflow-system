@@ -1,3 +1,5 @@
+-- 脚本用途：数据库全量建表脚本，从零创建营销内容平台的核心表结构。
+-- 主要内容：brands、products、product_facts、marketing_campaigns、generation_tasks、generation_candidates、generation_node_executions、generation_quality_checks、knowledge_articles、knowledge_versions 共 10 张表，含外键约束与索引。
 USE `marketing_content_platform`;
 
 CREATE TABLE IF NOT EXISTS `brands` (

@@ -1,3 +1,7 @@
+/*
+ * 文件职责：知识库的访问权限组件，根据配置的审核人/发布人 ID 列表判定用户角色。
+ * 主要内容：从 app.knowledge.reviewer-ids/publisher-ids 配置解析 ID 集合，viewer() 方法校验登录态并返回带 canReview/canPublish 权限的 Viewer。
+ */
 package com.marketing.businessapi.knowledge;
 
 import org.springframework.beans.factory.annotation.Value;

@@ -1,3 +1,6 @@
+"""
+测试目标：main.py 的 FastAPI HTTP 层。覆盖：/health 免认证访问、内部生成端点的 token 认证（未携带 token 返回 401、未配置 AI_INTERNAL_TOKEN 返回 503 且不泄露配置值）、授权请求返回结构化的工作流结果。
+"""
 import os
 import unittest
 from unittest.mock import patch

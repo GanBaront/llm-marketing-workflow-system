@@ -1,3 +1,7 @@
+/*
+ * 文件职责：营销活动的业务服务层，负责活动的查询、创建、更新及参数校验。
+ * 主要内容：校验分页参数与状态枚举、活动必须关联启用中的商品、结束时间不早于开始时间，并禁止更换已关联生成任务的活动商品，数据操作委托 CampaignRepository。
+ */
 package com.marketing.businessapi.campaign;
 
 import com.marketing.businessapi.campaign.CampaignModels.*;

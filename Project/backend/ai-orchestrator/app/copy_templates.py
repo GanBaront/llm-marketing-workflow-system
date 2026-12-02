@@ -1,3 +1,7 @@
+"""
+文件职责：按商品类别选择文案模板并组装模型输入上下文。
+主要内容：CopyTemplate 数据类与 FRESH/DIGITAL/GENERAL 三个类别模板（含类别别名、详情感字段优先级与写作指令）；select_template 依据商品类别别名匹配模板；prepare_context 按渠道与字段优先级为已确认事实排序，在 CONTEXT_CHAR_BUDGET 字符预算内组装包含商品、活动、语气、渠道与事实的上下文。
+"""
 import json
 import re
 import unicodedata

@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证与 AI 编排服务之间的 JSON 线上协议（wire contract）序列化/反序列化约定。
+ * 覆盖点：内部请求按 Python 蛇形命名序列化；超限时优先裁剪指引知识保留确认事实；内部响应（含节点时间戳与工作流追踪快照）可正确解析并转换为公开结构。
+ */
 package com.marketing.businessapi.generation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

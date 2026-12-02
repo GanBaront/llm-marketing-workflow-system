@@ -1,3 +1,7 @@
+"""
+文件职责：服务对内/对外的 pydantic 数据模型定义（全部为 extra="forbid" 严格模型）。
+主要内容：商品与活动上下文（ProductContext/CampaignContext）、已确认事实 ConfirmedFact、发布知识 PublishedKnowledge/KnowledgeSource、文案请求与响应（CopyGenerationRequest/CopyGenerationResponse/CopyCandidate）、质量检查 QualityCheck，以及工作流执行记录与快照（NodeExecution/WorkflowSnapshot/ModelParameters）。
+"""
 from datetime import datetime
 from typing import Literal
 

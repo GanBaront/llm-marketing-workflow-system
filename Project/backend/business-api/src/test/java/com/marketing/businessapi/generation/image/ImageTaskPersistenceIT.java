@@ -1,3 +1,7 @@
+/*
+ * 测试目标：验证 ImageTaskStore 在真实 MySQL 环境下的图片任务持久化与恢复行为（需环境变量 PRODUCT_IMAGE_TEST_MYSQL）。
+ * 覆盖点：部分失败后重试复用已存图片并最终读回完整文件；拒绝未关联原图、未确认事实、重复模块及空计划的创建请求。
+ */
 package com.marketing.businessapi.generation.image;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

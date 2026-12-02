@@ -1,3 +1,7 @@
+/*
+ * 文件职责：生成模块的商品数据访问层（Repository），读取启用中的商品及其生成上下文。
+ * 主要内容：提供活跃商品分页查询与存在性检查，findGenerationContext() 联查品牌信息与已确认商品事实（最多 100 条）组装 AI 生成所需的 GenerationProductContext。
+ */
 package com.marketing.businessapi.generation.repository;
 
 import com.marketing.businessapi.generation.GenerationModels.ProductPage;
