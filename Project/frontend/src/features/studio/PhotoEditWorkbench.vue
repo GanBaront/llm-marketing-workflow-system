@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { isAxiosError } from 'axios'
-import { Image as ImageIcon, Sparkles, Upload } from 'lucide-vue-next'
-import { imageToolsApi, type EditedPhoto } from '../../shared/api/imageTools'
+import { Image as ImageIcon, Sparkles } from 'lucide-vue-next'
+import { submitPhoto, waitForTool, outputUrls } from '../../shared/api/toolTasks'
+import PhotoUpload from './PhotoUpload.vue'
+import ProcessingPreview from './ProcessingPreview.vue'
 import ComparePreview from './ComparePreview.vue'
 
 /** Shared workbench for the one-shot photo tools (去除水印, 产品精修): upload a local photo, one click sends
@@ -23,7 +25,6 @@ const CONFIGS = {
     soloHint: '点击「开始擦除」，AI 将自动识别并擦除水印与宣传文字',
     resultLabel: '擦除结果',
     downloadSuffix: '-去水印.jpg',
-    run: (image: string, mimeType: string) => imageToolsApi.eraseWatermarks(image, mimeType),
   },
   retouch: {
     title: '产品精修',
@@ -35,7 +36,6 @@ const CONFIGS = {
     soloHint: '点击「开始精修」，AI 将修复瑕疵并呈现干净质感',
     resultLabel: '精修结果',
     downloadSuffix: '-精修.jpg',
-    run: (image: string, mimeType: string) => imageToolsApi.retouchProduct(image, mimeType),
   },
 } as const
 
@@ -59,8 +59,16 @@ function loadRatio() {
 }
 
 function clearResult() {
-  if (resultUrl.value) URL.revokeObjectURL(resultUrl.value)
   resultUrl.value = ''
+}
+
+function clearFile() {
+  clearResult()
+  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+  originalUrl.value = ''
+  file.value = undefined
+  ratio.value = 0
+  error.value = ''
 }
 
 function selectFile(next: File) {
@@ -68,26 +76,13 @@ function selectFile(next: File) {
     error.value = '请选择 10 MB 以内的 JPG、PNG 或 WebP 图片。'
     return
   }
-  error.value = ''
-  clearResult()
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+  clearFile()
   file.value = next
   originalUrl.value = URL.createObjectURL(next)
-  ratio.value = 0
   loadRatio()
 }
 
-function onInput(event: Event) {
-  const input = event.target as HTMLInputElement
-  const next = input.files?.[0]
-  input.value = ''
-  if (next) selectFile(next)
-}
 
-function onDrop(event: DragEvent) {
-  const next = event.dataTransfer?.files[0]
-  if (next) selectFile(next)
-}
 
 /** A 2048-pixel JPEG is plenty for the image model and keeps the JSON payload small. */
 async function downscaled(source: File): Promise<{ image: string; mimeType: string }> {
@@ -113,9 +108,9 @@ async function erase() {
   eraseStatus.value = 'AI 生图处理中，约需 1–2 分钟，请稍候…'
   try {
     const { image, mimeType } = await downscaled(file.value)
-    const result: EditedPhoto = await config.value.run(image, mimeType)
-    const blob = await (await fetch(`data:image/jpeg;base64,${result.jpeg}`)).blob()
-    resultUrl.value = URL.createObjectURL(blob)
+    const queued = await submitPhoto(props.kind, image, mimeType)
+    const task = await waitForTool(queued.taskId, () => mounted)
+    if (task) resultUrl.value = outputUrls(task)[0]!
   } catch (e) {
     fail(isAxiosError(e) && typeof e.response?.data?.message === 'string'
       ? e.response.data.message : 'AI 处理失败，请稍后重试。')
@@ -132,10 +127,8 @@ function fail(message: string) {
 const downloadName = computed(() =>
   (file.value?.name.replace(/\.[^.]+$/, '') || '处理结果') + config.value.downloadSuffix)
 
-onBeforeUnmount(() => {
-  clearResult()
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
-})
+let mounted = true
+onBeforeUnmount(() => { mounted = false; clearFile() })
 </script>
 <template>
   <main class="workbench">
@@ -145,19 +138,8 @@ onBeforeUnmount(() => {
       <section class="panel inputs">
         <h2><span class="step">1</span>上传图片</h2>
         <div class="field-label"><span class="required">*</span>{{ config.fileLabel }}<small>最多 1 张</small></div>
-        <label class="dropzone" @dragover.prevent @drop.prevent="onDrop">
-          <template v-if="!originalUrl">
-            <Upload :size="22"/>
-            <strong>点击上传或拖拽图片到这里</strong>
-            <span class="state">未上传</span>
-          </template>
-          <template v-else>
-            <img class="thumb" :src="originalUrl" alt="待处理图片预览">
-            <strong>点击或拖拽更换图片</strong>
-            <span class="state">{{ file?.name }}</span>
-          </template>
-          <input type="file" aria-label="上传待处理图片" accept="image/jpeg,image/png,image/webp" @change="onInput">
-        </label>
+        <PhotoUpload :src="originalUrl" :filename="file?.name" :busy="erasing"
+                    :label="config.fileLabel" @select="selectFile" @remove="clearFile" />
         <p class="desc">{{ config.desc }}</p>
 
         <el-button type="primary" class="start" :disabled="!canErase" :loading="erasing" @click="erase">
@@ -174,7 +156,8 @@ onBeforeUnmount(() => {
           <span v-else-if="resultUrl" class="pill muted">拖动竖线对比原图与效果</span>
         </div>
 
-        <ComparePreview v-if="resultUrl && ratio" :original="originalUrl" :result="resultUrl"/>
+        <ProcessingPreview v-if="erasing && originalUrl" :src="originalUrl" />
+        <ComparePreview v-else-if="resultUrl && ratio" :original="originalUrl" :result="resultUrl"/>
 
         <div v-else-if="originalUrl && ratio" class="solo">
           <img :src="originalUrl" alt="待处理的原图">
@@ -209,13 +192,6 @@ h2{margin:0;font-size:17px;display:flex;align-items:center;gap:8px}
 .field-label{display:flex;align-items:baseline;gap:6px;font-size:13px;font-weight:600;color:#3b4352}
 .field-label small{font-weight:400;font-size:12px;color:#8a93a3}
 .required{color:#e05252}
-.dropzone{position:relative;display:grid;justify-items:center;gap:5px;padding:16px 12px;border:1px dashed #a8a1de;background:#f8f7ff;border-radius:9px;cursor:pointer;text-align:center;overflow:hidden}
-.dropzone:focus-within{outline:2px solid #6251e9}
-.dropzone>svg{color:#6658d8}
-.dropzone strong{font-size:13px;color:#2c3440}
-.dropzone .state{font-size:12px;color:#657086;overflow-wrap:anywhere;max-width:100%}
-.dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.thumb{max-width:100%;max-height:118px;border-radius:6px;background:repeating-conic-gradient(#eeeef3 0 25%,#fff 0 50%) 0/14px 14px}
 .desc{margin:0;font-size:12px;line-height:1.7;color:#606a7b}
 .start{width:100%}
 [role=alert]{color:#a03430;margin:0;font-size:13px;line-height:1.6}

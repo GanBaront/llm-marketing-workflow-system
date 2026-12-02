@@ -3,7 +3,7 @@
 import { http } from './http'
 import type { ImageRole } from '../imageRoles'
 
-export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE' | 'REMIX'
+export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE' | 'REMIX' | 'RETOUCH' | 'WATERMARK' | 'CUTOUT'
 export type CopyTone = 'FRESH_NATURAL' | 'PLAYFUL' | 'PROFESSIONAL' | 'WARM'
 export type ImageRatio = 'SQUARE_1_1' | 'PORTRAIT_3_4' | 'LANDSCAPE_16_9'
 export type TaskStatus = 'QUEUED' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'

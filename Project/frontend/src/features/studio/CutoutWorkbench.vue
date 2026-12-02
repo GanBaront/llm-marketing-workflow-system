@@ -1,44 +1,55 @@
 <script setup lang="ts">
-// 组件职责：一键抠图工作台，上传商品照片后在浏览器本地（Web Worker 加载模型）识别主体并去除背景，右侧用 ComparePreview 对比原图与效果。
-// 主要交互：点击/拖拽上传图片、选择透明背景或纯白底输出、高级设置切换边缘处理方式、抠图完成后下载结果。
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronRight, Image as ImageIcon, Sparkles, Upload } from 'lucide-vue-next'
+// 组件职责：一键抠图工作台，上传商品照片后由 AI 生图模型把主体重绘到纯白背景出图——白底成图即"纯白底"输出，
+// AI 服务同时把它转换出透明背景 PNG；右侧用 ComparePreview 对比原图与效果。
+// 主要交互：点击/拖拽上传图片、选择透明背景或纯白底输出、开始抠图（约 1–2 分钟）、生成后可随时切换输出模式并按所选模式下载。
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { isAxiosError } from 'axios'
+import { Image as ImageIcon, Sparkles } from 'lucide-vue-next'
+import { submitPhoto, waitForTool, outputUrls } from '../../shared/api/toolTasks'
+import PhotoUpload from './PhotoUpload.vue'
+import ProcessingPreview from './ProcessingPreview.vue'
 import ComparePreview from './ComparePreview.vue'
 
 type OutputMode = 'transparent' | 'white'
 
 const file = ref<File>()
 const originalUrl = ref('')
-const transparentBlob = ref<Blob>()
 const transparentUrl = ref('')
 const whiteUrl = ref('')
 const mode = ref<OutputMode>('transparent')
-const edge = ref<'smooth' | 'sharp'>('smooth')
-const advancedOpen = ref(false)
 const running = ref(false)
 const status = ref('')
 const error = ref('')
-let worker: Worker | undefined
+const ratio = ref(0)
 
 const hasResult = computed(() => !!transparentUrl.value)
-const downloadName = computed(() =>
-  (file.value?.name.replace(/\.[^.]+$/, '') || '抠图结果') + (mode.value === 'white' ? '-纯白底.png' : '-透明背景.png'))
-/** The preview always draws the transparent PNG over the chosen backdrop; the setting only swaps the file to download. */
+const canStart = computed(() => !!file.value && !running.value)
+/** The preview always shows the chosen output against its natural backdrop; both modes come from one generation. */
+const backdrop = computed(() => mode.value === 'white' ? 'white' as const : 'checker' as const)
 const downloadUrl = computed(() => mode.value === 'white' ? whiteUrl.value : transparentUrl.value)
+const downloadName = computed(() =>
+  (file.value?.name.replace(/\.[^.]+$/, '') || '抠图结果')
+  + (mode.value === 'white' ? '-纯白底.jpg' : '-透明背景.png'))
 
-function clearResult() {
-  if (transparentUrl.value) URL.revokeObjectURL(transparentUrl.value)
-  if (whiteUrl.value) URL.revokeObjectURL(whiteUrl.value)
-  transparentUrl.value = ''
-  whiteUrl.value = ''
-  transparentBlob.value = undefined
+function loadRatio() {
+  if (!originalUrl.value) return
+  const image = new Image()
+  image.onload = () => { ratio.value = image.naturalWidth / image.naturalHeight }
+  image.src = originalUrl.value
 }
 
-function stopWorker() {
-  worker?.terminate()
-  worker = undefined
-  running.value = false
-  status.value = ''
+function clearResult() {
+  transparentUrl.value = ''
+  whiteUrl.value = ''
+}
+
+function clearFile() {
+  clearResult()
+  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+  originalUrl.value = ''
+  file.value = undefined
+  ratio.value = 0
+  error.value = ''
 }
 
 function selectFile(next: File) {
@@ -46,103 +57,72 @@ function selectFile(next: File) {
     error.value = '请选择 10 MB 以内的 JPG、PNG 或 WebP 图片。'
     return
   }
-  if (running.value) stopWorker()
-  error.value = ''
-  clearResult()
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+  clearFile()
   file.value = next
   originalUrl.value = URL.createObjectURL(next)
+  loadRatio()
 }
 
-function onInput(event: Event) {
-  const input = event.target as HTMLInputElement
-  const next = input.files?.[0]
-  input.value = ''
-  if (next) selectFile(next)
-}
 
-function onDrop(event: DragEvent) {
-  const next = event.dataTransfer?.files[0]
-  if (next) selectFile(next)
-}
 
 function fail(message: string) {
   error.value = message
-  stopWorker()
 }
 
-/** Flatten the transparent result onto white for the 纯白底 download; the preview just uses a white backdrop. */
-async function flattenWhite(blob: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(blob)
+/** A 2048-pixel JPEG is plenty for the image model and keeps the JSON payload small. */
+async function downscaled(source: File): Promise<{ image: string; mimeType: string }> {
+  const bitmap = await createImageBitmap(source)
+  const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
   const context = canvas.getContext('2d')!
   context.fillStyle = '#fff'
   context.fillRect(0, 0, canvas.width, canvas.height)
-  context.drawImage(bitmap, 0, 0)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(b => b ? resolve(b) : reject(new Error('导出纯白底失败')), 'image/png'))
+  const url = canvas.toDataURL('image/jpeg', 0.92)
+  return { image: url.slice(url.indexOf(',') + 1), mimeType: 'image/jpeg' }
 }
 
-async function ensureWhite() {
-  if (!transparentBlob.value || whiteUrl.value) return
-  try { whiteUrl.value = URL.createObjectURL(await flattenWhite(transparentBlob.value)) }
-  catch { error.value = '生成纯白底图片失败，请重新抠图。' }
-}
-watch(mode, value => { if (value === 'white') void ensureWhite() })
-
-function extract() {
-  if (!file.value || running.value) return
+async function extract() {
+  if (!file.value || !canStart.value) return
   error.value = ''
   clearResult()
   running.value = true
-  status.value = '正在加载抠图模型…'
+  status.value = 'AI 生图提取主体中，约需 1–2 分钟，请稍候…'
   try {
-    worker ??= new Worker(new URL('./cutout.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => {
-      if (data.error) return fail(data.error)
-      if (data.status) { status.value = data.status; return }
-      transparentBlob.value = data.png
-      transparentUrl.value = URL.createObjectURL(data.png)
-      status.value = ''
-      running.value = false
-      if (mode.value === 'white') void ensureWhite()
-    }
-    worker.onerror = () => fail('抠图引擎加载失败，请刷新页面后重试。')
-    worker.postMessage({ file: file.value, edge: edge.value })
-  } catch { fail('无法启动抠图引擎，请使用支持 WebAssembly 的现代浏览器。') }
+    const { image, mimeType } = await downscaled(file.value)
+    const queued = await submitPhoto('cutout', image, mimeType)
+    const task = await waitForTool(queued.taskId, () => mounted)
+    if (!task) return
+    const [transparent, white] = outputUrls(task)
+    if (!transparent || !white) throw new Error('抠图结果不完整')
+    transparentUrl.value = transparent
+    whiteUrl.value = white
+  } catch (e) {
+    fail(isAxiosError(e) && typeof e.response?.data?.message === 'string'
+      ? e.response.data.message : 'AI 抠图失败，请稍后重试。')
+  } finally {
+    status.value = ''
+    running.value = false
+  }
 }
 
-onBeforeUnmount(() => {
-  stopWorker()
-  clearResult()
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
-})
+let mounted = true
+onBeforeUnmount(() => { mounted = false; clearFile() })
 </script>
 <template>
   <main class="workbench">
     <h1>一键抠图</h1>
-    <p class="lead">上传商品照片，在浏览器本地识别主体并抠除背景，输出透明背景 PNG 或纯白底图。</p>
+    <p class="lead">上传商品照片，AI 生图模型自动提取主体并重绘出图，输出透明背景 PNG 或纯白底商品图。</p>
     <div class="columns">
       <section class="panel inputs">
         <h2><span class="step">1</span>上传图片</h2>
         <div class="field-label"><span class="required">*</span>上传待抠图片<small>最多 1 张</small></div>
-        <label class="dropzone" @dragover.prevent @drop.prevent="onDrop">
-          <template v-if="!originalUrl">
-            <Upload :size="22"/>
-            <strong>点击上传或拖拽图片到这里</strong>
-            <span class="state">未上传</span>
-          </template>
-          <template v-else>
-            <img class="thumb" :src="originalUrl" alt="待抠图片预览">
-            <strong>点击或拖拽更换图片</strong>
-            <span class="state">{{ file?.name }}</span>
-          </template>
-          <input type="file" aria-label="上传待抠图片" accept="image/jpeg,image/png,image/webp" @change="onInput">
-        </label>
-        <p class="desc">自动识别图片主体并去除背景，边缘干净并保留发丝级过渡；抠图全程在浏览器本地完成，图片不会上传到服务器。</p>
+        <PhotoUpload :src="originalUrl" :filename="file?.name" :busy="running"
+                    label="上传待抠图片" @select="selectFile" @remove="clearFile" />
+        <p class="desc">AI 生图模型会把商品主体重新绘制在纯净的纯白背景上，颜色、形状与包装保持一致；透明背景 PNG 由白底成图自动转换。全程约需 1–2 分钟，生成后可随时切换两种输出对比与下载。</p>
 
         <h2><span class="step">2</span>输出设置</h2>
         <div class="segment" role="radiogroup" aria-label="输出设置">
@@ -150,19 +130,7 @@ onBeforeUnmount(() => {
           <button type="button" role="radio" :aria-checked="mode === 'white'" :class="{ on: mode === 'white' }" @click="mode = 'white'">纯白底</button>
         </div>
 
-        <button type="button" class="advanced" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
-          <ChevronRight :size="15" class="chevron" :class="{ open: advancedOpen }"/>高级设置
-        </button>
-        <div v-show="advancedOpen" class="advanced-body">
-          <div class="field-label">边缘处理</div>
-          <div class="segment" role="radiogroup" aria-label="边缘处理">
-            <button type="button" role="radio" :aria-checked="edge === 'smooth'" :class="{ on: edge === 'smooth' }" @click="edge = 'smooth'">平滑</button>
-            <button type="button" role="radio" :aria-checked="edge === 'sharp'" :class="{ on: edge === 'sharp' }" @click="edge = 'sharp'">锐利</button>
-          </div>
-          <small class="hint">锐利会收紧主体边缘、减少浅色光晕，适合边缘发虚的照片；平滑保留发丝级的柔和过渡。</small>
-        </div>
-
-        <el-button type="primary" class="start" :disabled="!file || running" :loading="running" @click="extract">
+        <el-button type="primary" class="start" :disabled="!canStart" :loading="running" @click="extract">
           <Sparkles v-if="!running" :size="15"/>{{ hasResult ? '重新抠图' : '开始抠图' }}
         </el-button>
         <p v-if="error" role="alert">{{ error }}</p>
@@ -172,16 +140,21 @@ onBeforeUnmount(() => {
       <section class="panel preview" aria-live="polite">
         <div class="preview-head">
           <h2>效果图预览</h2>
-          <span v-if="running" class="pill">抠图中…</span>
+          <span v-if="running" class="pill">AI 抠图中…</span>
           <span v-else-if="hasResult" class="pill muted">拖动竖线对比原图与效果</span>
         </div>
 
-        <ComparePreview v-if="hasResult" :original="originalUrl" :result="transparentUrl"
-                        :backdrop="mode === 'white' ? 'white' : 'checker'"/>
+        <ProcessingPreview v-if="running && originalUrl" :src="originalUrl" />
+        <ComparePreview v-else-if="hasResult && ratio" :original="originalUrl" :result="downloadUrl"
+                        :backdrop="backdrop"/>
+
+        <div v-else-if="originalUrl && ratio" class="solo">
+          <img :src="originalUrl" alt="待抠的原图">
+          <span class="pill muted">已选择图片，点击「开始抠图」生成效果</span>
+        </div>
 
         <div v-else-if="originalUrl" class="solo">
           <img :src="originalUrl" alt="待抠的原图">
-          <span class="pill muted">已选择图片，点击「开始抠图」生成效果</span>
         </div>
 
         <div v-else class="empty">
@@ -191,8 +164,7 @@ onBeforeUnmount(() => {
 
         <div v-if="hasResult" class="result-bar">
           <span class="result-label">抠图结果<small>{{ file?.name }}</small></span>
-          <a v-if="downloadUrl" :href="downloadUrl" :download="downloadName" :title="downloadName">下载</a>
-          <span v-else class="hint">正在生成纯白底图片…</span>
+          <a :href="downloadUrl" :download="downloadName" :title="downloadName">下载</a>
         </div>
       </section>
     </div>
@@ -211,22 +183,10 @@ h2{margin:0;font-size:17px;display:flex;align-items:center;gap:8px}
 .field-label{display:flex;align-items:baseline;gap:6px;font-size:13px;font-weight:600;color:#3b4352}
 .field-label small{font-weight:400;font-size:12px;color:#8a93a3}
 .required{color:#e05252}
-.dropzone{position:relative;display:grid;justify-items:center;gap:5px;padding:16px 12px;border:1px dashed #a8a1de;background:#f8f7ff;border-radius:9px;cursor:pointer;text-align:center;overflow:hidden}
-.dropzone:focus-within{outline:2px solid #6251e9}
-.dropzone>svg{color:#6658d8}
-.dropzone strong{font-size:13px;color:#2c3440}
-.dropzone .state{font-size:12px;color:#657086;overflow-wrap:anywhere;max-width:100%}
-.dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.thumb{max-width:100%;max-height:118px;border-radius:6px;background:repeating-conic-gradient(#eeeef3 0 25%,#fff 0 50%) 0/14px 14px}
 .desc{margin:0;font-size:12px;line-height:1.7;color:#606a7b}
 .segment{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:#f1f2f5;border-radius:8px;padding:3px}
 .segment button{border:0;background:transparent;border-radius:6px;padding:8px;font:inherit;font-size:13px;color:#5c6470;cursor:pointer}
 .segment button.on{background:#fff;color:#202338;font-weight:600;box-shadow:0 1px 3px #29305421}
-.advanced{justify-self:start;display:flex;align-items:center;gap:5px;border:0;background:none;padding:0;font:inherit;font-size:13px;font-weight:600;color:#3b4352;cursor:pointer}
-.advanced .chevron{color:#8a93a3;transition:transform .15s}
-.advanced .chevron.open{transform:rotate(90deg)}
-.advanced-body{display:grid;gap:8px}
-.hint{font-size:12px;line-height:1.6;color:#606a7b}
 .start{width:100%}
 [role=alert]{color:#a03430;margin:0;font-size:13px}
 [role=status]{color:#606a7b;margin:0;font-size:13px}

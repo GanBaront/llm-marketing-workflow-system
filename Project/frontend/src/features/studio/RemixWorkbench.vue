@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { cancelReplicas, submitReplicas, waitForTool } from '../../shared/api/toolTasks'
+import ProcessingPreview from "./ProcessingPreview.vue"
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElImageViewer, ElMessage } from 'element-plus'
 import { isAxiosError } from 'axios'
@@ -18,12 +20,9 @@ interface Photo {
 
 interface ReplicaItem {
   id: string
-  jpeg: string
-  width: number
-  height: number
-  model: string
+  url: string
+  description: string
   createdAt: number
-  sourcePreview: string
   failed?: string
 }
 
@@ -56,8 +55,9 @@ const runDone = ref(0)
 const runItems = ref<ReplicaItem[]>([])
 const activeId = ref('')
 const library = ref<ReplicaItem[]>([])
-let cancelRequested = false
-let seq = 0
+const cancelRequested = ref(false)
+const batchIds = ref<string[]>([])
+let mounted = true
 
 const maxReferences = computed(() => (kind.value === 'MAIN' ? MAX_MAIN_REFERENCES : MAX_DETAIL_REFERENCES))
 const references = computed<Photo[]>(() => {
@@ -69,7 +69,7 @@ const references = computed<Photo[]>(() => {
 const canStart = computed(() => !running.value && references.value.length > 0 && products.value.length > 0)
 const activeItem = computed(() => runItems.value.find(item => item.id === activeId.value)
   ?? library.value.find(item => item.id === activeId.value) ?? null)
-const runningStatus = computed(() => cancelRequested
+const runningStatus = computed(() => cancelRequested.value
   ? '正在等待当前一张完成，之后停止…'
   : `正在复刻第 ${Math.min(runDone.value + 1, runTotal.value)} 张，共 ${runTotal.value} 张…`)
 const progressPercent = computed(() => (runTotal.value === 0 ? 0 : Math.round((runDone.value / runTotal.value) * 100)))
@@ -214,63 +214,53 @@ function switchSourceTab(tab: 'upload' | 'link') {
   sourceTab.value = tab
 }
 
-function cancelRun() {
-  cancelRequested = true
+async function cancelRun() {
+  try {
+    await cancelReplicas(batchIds.value)
+    cancelRequested.value = true
+  } catch { ElMessage.error('取消失败，请重试') }
 }
 
 async function startRemix() {
   if (!canStart.value) return
-  const targets = [...references.value]
-  const productJpegs = products.value.map(photo => photo.jpeg)
-  cancelRequested = false
   running.value = true
-  runTotal.value = targets.length
+  cancelRequested.value = false
+  batchIds.value = []
+  runTotal.value = references.value.length
   runDone.value = 0
   runItems.value = []
   activeId.value = ''
-  for (const target of targets) {
-    if (cancelRequested) break
-    const stamp = ++seq
-    try {
-      const replica = await remixApi.generate({
-        reference: target.jpeg,
-        products: productJpegs,
-        mode: mode.value,
-        kind: kind.value,
-        canvas: canvas.value,
-        requirements: requirements.value.trim() || undefined,
-      })
+  try {
+    const batch = await submitReplicas({
+      references: references.value.map(photo => photo.jpeg),
+      products: products.value.map(photo => photo.jpeg),
+      mode: mode.value, kind: kind.value, canvas: canvas.value,
+      requirements: requirements.value.trim() || undefined,
+    })
+    batchIds.value = batch.map(task => task.taskId)
+    for (const id of batchIds.value) {
+      const task = await waitForTool(id, () => mounted)
+      if (!task) return
+      if (task.status === 'CANCELLED') continue
+      const candidate = task.result?.candidates[0]
       const item: ReplicaItem = {
-        id: `remix-${stamp}`,
-        jpeg: replica.jpeg,
-        width: replica.width,
-        height: replica.height,
-        model: replica.model,
-        createdAt: Date.now(),
-        sourcePreview: asDataUrl(target.jpeg),
+        id, url: candidate?.imageUrl || '', description: candidate?.copyBody || '',
+        createdAt: new Date(task.updatedAt).getTime(),
+        failed: task.status === 'FAILED' ? task.error?.message || '图片生成失败' : undefined,
       }
       runItems.value.push(item)
-      library.value.unshift(item)
-      activeId.value = item.id
-    } catch (error) {
-      runItems.value.push({
-        id: `remix-${stamp}`,
-        jpeg: '',
-        width: 0,
-        height: 0,
-        model: '',
-        createdAt: Date.now(),
-        sourcePreview: asDataUrl(target.jpeg),
-        failed: errorMessage(error, '这张参考图复刻失败，其余将继续。'),
-      })
+      if (item.url) {
+        library.value.unshift(item)
+        activeId.value = id
+      }
+      runDone.value++
     }
-    runDone.value += 1
-  }
-  running.value = false
-  const failed = runItems.value.filter(item => item.failed).length
-  if (cancelRequested) ElMessage.info('已停止复刻，已生成的结果保留在资产库')
-  else if (failed === 0) ElMessage.success(`已复刻 ${runItems.value.length} 张图片，可在任务中心和素材管理查看`)
-  else if (failed < runItems.value.length) ElMessage.warning(`完成 ${runItems.value.length - failed} 张，${failed} 张失败`)
+    if (runItems.value.some(item => item.failed)) ElMessage.warning('部分图片生成失败，请在任务中心查看详情')
+    else if (cancelRequested.value) ElMessage.info('已停止复刻，已生成的结果保留在素材管理')
+    else ElMessage.success('复刻完成，可在任务中心和素材管理查看')
+  } catch (error) {
+    if (mounted) ElMessage.error(errorMessage(error, '请求失败，请到任务中心查看提交记录'))
+  } finally { running.value = false }
 }
 
 function downloadName(item: ReplicaItem) {
@@ -296,7 +286,7 @@ const libraryGroups = computed(() => {
   return groups
 })
 
-onBeforeUnmount(() => { cancelRequested = true })
+onBeforeUnmount(() => { mounted = false })
 </script>
 
 <template>
@@ -444,7 +434,7 @@ onBeforeUnmount(() => { cancelRequested = true })
             <Sparkles v-else :size="16" />
             {{ running ? `复刻中 ${runDone}/${runTotal}…` : '一键复刻爆款图' }}
           </button>
-          <button v-if="running" class="cancel-button" type="button" @click="cancelRun"><Ban :size="14" />取消</button>
+          <button v-if="running" class="cancel-button" type="button" :disabled="!batchIds.length || cancelRequested" @click="cancelRun"><Ban :size="14" />取消</button>
           <p v-if="running" class="status" role="status">{{ runningStatus }}</p>
           <p v-else-if="!references.length" class="status muted">先完成第 1 步拿到参考图，再上传商品图即可开始。</p>
         </div>
@@ -454,18 +444,15 @@ onBeforeUnmount(() => { cancelRequested = true })
         <section class="panel preview-panel" aria-live="polite">
           <h2>效果图预览</h2>
           <div v-if="running" class="preview-stage busy">
-            <div v-if="products[0]" class="busy-photo">
-              <img :src="asDataUrl(products[0].jpeg)" alt="正在制作的商品图">
-              <span class="busy-overlay" aria-hidden="true"><RefreshCw class="spin" :size="30" /></span>
-            </div>
+            <ProcessingPreview v-if="products[0]" :src="asDataUrl(products[0].jpeg)" />
             <div class="busy-badge">{{ runningStatus }}</div>
             <el-progress :percentage="progressPercent" :show-text="false" />
           </div>
           <div v-else-if="activeItem" class="preview-stage">
-            <img :src="asDataUrl(activeItem.jpeg)" alt="复刻结果">
+            <img :src="activeItem.url" alt="复刻结果">
             <div class="result-bar">
-              <span><ImageIcon :size="14" />{{ activeItem.width }} × {{ activeItem.height }} · {{ activeItem.model }}</span>
-              <a :href="asDataUrl(activeItem.jpeg)" :download="downloadName(activeItem)"><Download :size="14" />下载</a>
+              <span><ImageIcon :size="14" />{{ activeItem.description }}</span>
+              <a :href="activeItem.url" :download="downloadName(activeItem)"><Download :size="14" />下载</a>
             </div>
           </div>
           <div v-else class="preview-stage empty">
@@ -482,7 +469,7 @@ onBeforeUnmount(() => { cancelRequested = true })
               :title="item.failed || '查看这张复刻结果'"
               @click="!item.failed && (activeId = item.id)"
             >
-              <img v-if="!item.failed" :src="asDataUrl(item.jpeg)" alt="复刻结果缩略图">
+              <img v-if="!item.failed" :src="item.url" alt="复刻结果缩略图">
               <span v-else class="failed-mark"><X :size="14" /></span>
             </button>
           </div>
@@ -506,7 +493,7 @@ onBeforeUnmount(() => { cancelRequested = true })
                 :aria-label="`查看 ${dayLabel(item.createdAt)} 的复刻结果`"
                 @click="activeId = item.id"
               >
-                <img :src="asDataUrl(item.jpeg)" alt="资产库复刻图">
+                <img :src="item.url" alt="资产库复刻图">
               </button>
             </div>
           </div>
@@ -596,10 +583,6 @@ onBeforeUnmount(() => { cancelRequested = true })
 .preview-stage { position: relative; min-height: 380px; border-radius: 10px; background: #f7f8fb; border: 1px dashed #d5dbe5; display: grid; place-items: center; padding: 14px; }
 .preview-stage img { max-width: 100%; max-height: 520px; border-radius: 8px; box-shadow: 0 1px 4px #29305414; }
 .preview-stage.busy { grid-auto-rows: min-content; justify-items: center; align-content: center; gap: 14px; }
-.busy-photo { position: relative; max-width: 100%; overflow: hidden; border-radius: 8px; }
-.busy-photo img { display: block; filter: blur(8px); transform: scale(1.05); }
-.busy-overlay { position: absolute; inset: 0; display: grid; place-items: center; color: white; background: #20233630; }
-.busy-overlay svg { box-sizing: content-box; padding: 10px; border-radius: 50%; background: #23243899; }
 .busy-badge { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5044b7; background: #eeebfb; border-radius: 999px; padding: 6px 14px; }
 .preview-stage .el-progress { width: min(420px, 80%); }
 .preview-stage.empty { text-align: center; color: #9aa2b1; }

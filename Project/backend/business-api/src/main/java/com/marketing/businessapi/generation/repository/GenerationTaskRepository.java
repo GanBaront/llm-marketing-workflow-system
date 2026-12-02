@@ -97,6 +97,14 @@ public class GenerationTaskRepository {
         }
     }
 
+    public boolean startTool(String id) {
+        return jdbc.update("UPDATE generation_tasks SET status='PROCESSING', progress=10, stage='正在生成' WHERE task_id=? AND status='QUEUED'", id) == 1;
+    }
+
+    public void cancelQueuedReplica(String id) {
+        jdbc.update("UPDATE generation_tasks SET status='CANCELLED',progress=100,stage='已取消' WHERE task_id=? AND mode='REMIX' AND status='QUEUED'", id);
+    }
+
     public void markProcessing(String taskId, int progress, String stage) {
         jdbc.update("""
                 UPDATE generation_tasks
@@ -172,7 +180,7 @@ public class GenerationTaskRepository {
                 UPDATE generation_tasks
                 SET status = 'FAILED', progress = 100, stage = 'FAILED',
                     error_code = 'SERVICE_RESTARTED', error_message = '服务重启导致任务中断，请重新提交。'
-                WHERE status = 'PROCESSING'
+                WHERE status = 'PROCESSING' OR (status='QUEUED' AND mode IN ('REMIX','CUTOUT','RETOUCH','WATERMARK'))
                 """);
     }
 

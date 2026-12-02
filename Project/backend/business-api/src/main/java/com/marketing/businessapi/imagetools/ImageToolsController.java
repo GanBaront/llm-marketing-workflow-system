@@ -1,10 +1,11 @@
 /*
- * 文件职责：图像工具工作台的 REST 控制器，提供去水印与产品精修两个图片处理接口（/api/v1/image-tools）。
+ * 文件职责：图像工具工作台的 REST 控制器，提供去水印、产品精修与一键抠图三个图片处理接口（/api/v1/image-tools）。
  * 主要内容：对本地上传的 base64 图片做格式与 3 MB 大学校验后，转发给 AI 编排服务处理并直接返回编辑结果，不涉及商品或任务记录。
  */
 package com.marketing.businessapi.imagetools;
 
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;
+import com.marketing.businessapi.imagetools.ImageToolsModels.CutoutPhoto;
 import com.marketing.businessapi.imagetools.ImageToolsModels.EditedPhoto;
 import com.marketing.businessapi.imagetools.ImageToolsModels.PhotoRequest;
 import org.springframework.http.HttpStatus;
@@ -17,9 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Base64;
 import java.util.Set;
 
-/** Tool workbenches (去除水印, 产品精修 …) that run on a photo the merchant picked locally, without a product
- *  record. The image model identifies the overlays or flaws itself; the workbench only uploads the photo and
- *  waits for the edited answer. */
+/** Tool workbenches (去除水印, 产品精修, 一键抠图 …) that run on a photo the merchant picked locally, without a
+ *  product record. The image model identifies the overlays or flaws itself; the workbench only uploads the photo
+ *  and waits for the edited answer. */
 @RestController
 @RequestMapping("/api/v1/image-tools")
 public class ImageToolsController {
@@ -43,6 +44,19 @@ public class ImageToolsController {
         return runTool(request, ai::retouchProduct);
     }
 
+    @PostMapping("/cutout")
+    public CutoutPhoto cutout(@RequestBody PhotoRequest request) {
+        String image = validImage(request.image(), request.mimeType());
+        try {
+            CutoutPhoto cut = ai.cutout(image);
+            if (cut.png() == null || cut.png().length() < 4 || cut.jpeg() == null || cut.jpeg().length() < 4)
+                throw new AiOrchestratorException("IMAGE_INVALID", "图像服务没有返回有效图片。");
+            return cut;
+        } catch (AiOrchestratorException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+        }
+    }
+
     private EditedPhoto runTool(PhotoRequest request, java.util.function.Function<String, EditedPhoto> tool) {
         String image = validImage(request.image(), request.mimeType());
         try {
@@ -55,7 +69,7 @@ public class ImageToolsController {
         }
     }
 
-    private static String validImage(String image, String mimeType) {
+    public static String validImage(String image, String mimeType) {
         if (image == null || image.isBlank() || image.length() > (MAX_IMAGE_BYTES / 3) * 4 + 4)
             throw bad("请上传 3 MB 以内的图片，或压缩后重试。");
         if (mimeType == null || !ACCEPTED_MIME.contains(mimeType))

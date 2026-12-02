@@ -59,16 +59,7 @@ public class RemixController {
 
     @PostMapping("/generate")
     public ReplicaPhoto generate(@RequestBody RemixRequest request) {
-        if (request.mode() == null || !MODES.contains(request.mode())) throw bad("复刻程度无效。");
-        if (request.kind() == null || !KINDS.contains(request.kind())) throw bad("复刻类型无效。");
-        if (request.canvas() == null || !CANVASES.contains(request.canvas())) throw bad("输出画幅无效。");
-        if (request.requirements() != null && request.requirements().length() > 300)
-            throw bad("统一复刻要求请控制在 300 字以内。");
-        if (request.products() == null || request.products().isEmpty() || request.products().size() > MAX_PRODUCT_IMAGES)
-            throw bad("请上传 1 到 5 张我的商品图。");
-        validatePhotos(request.products());
-        if (request.reference() == null) throw bad("请先选择复刻参考图。");
-        validatePhotos(java.util.List.of(request.reference()));
+        validate(request);
         try {
             ReplicaPhoto replica = ai.generate(request);
             if (replica.jpeg() == null || replica.jpeg().length() < 4)
@@ -84,6 +75,19 @@ public class RemixController {
         } catch (AiOrchestratorException e) {
             throw serviceProblem(e);
         }
+    }
+
+    public static void validate(RemixRequest request) {
+        if (request.mode() == null || !MODES.contains(request.mode())) throw bad("复刻程度无效。");
+        if (request.kind() == null || !KINDS.contains(request.kind())) throw bad("复刻类型无效。");
+        if (request.canvas() == null || !CANVASES.contains(request.canvas())) throw bad("输出画幅无效。");
+        if (request.requirements() != null && request.requirements().length() > 300)
+            throw bad("统一复刻要求请控制在 300 字以内。");
+        if (request.products() == null || request.products().isEmpty() || request.products().size() > MAX_PRODUCT_IMAGES)
+            throw bad("请上传 1 到 5 张我的商品图。");
+        validatePhotos(request.products());
+        if (request.reference() == null) throw bad("请先选择复刻参考图。");
+        validatePhotos(java.util.List.of(request.reference()));
     }
 
     /** Every photo is one downscaled base64 JPEG produced by the workbench or the link parser. */

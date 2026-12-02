@@ -17,7 +17,7 @@ import java.util.List;
 
 public final class GenerationModels {
     private GenerationModels() {}
-    public enum GenerationMode { TEXT_ONLY, IMAGE_ONLY, TEXT_AND_IMAGE, REMIX }
+    public enum GenerationMode { TEXT_ONLY, IMAGE_ONLY, TEXT_AND_IMAGE, REMIX, RETOUCH, WATERMARK, CUTOUT }
     public enum CopyTone { FRESH_NATURAL, PLAYFUL, PROFESSIONAL, WARM }
     public enum ImageRatio { SQUARE_1_1, PORTRAIT_3_4, LANDSCAPE_16_9 }
     public enum TaskStatus { QUEUED, PROCESSING, SUCCEEDED, FAILED, CANCELLED }

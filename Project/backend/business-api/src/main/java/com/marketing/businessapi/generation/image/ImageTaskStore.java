@@ -192,13 +192,36 @@ public class ImageTaskStore {
         return id;
     }
 
+    public record ToolOutput(String title, String base64, boolean png, String description) {}
+
+    @Transactional
+    public void completeTool(String id, List<ToolOutput> outputs) {
+        int changed = jdbc.update("UPDATE generation_tasks SET status='SUCCEEDED',progress=100,stage=? WHERE task_id=? AND status='PROCESSING'",
+                outputs.size() + " 张图片已保存", id);
+        if (changed != 1) throw new IllegalStateException("任务状态已变更");
+        int index = 0;
+        for (ToolOutput output : outputs) {
+            byte[] bytes = java.util.Base64.getDecoder().decode(output.base64());
+            if (bytes.length == 0) throw new IllegalArgumentException("生成图片为空");
+            String asset = writeAsset(null, output.title(), bytes, output.png());
+            jdbc.update("""
+                    INSERT INTO generation_candidates(candidate_id,task_id,sort_order,copy_title,copy_body,hashtags,image_url)
+                    VALUES(?,?,?,?,?,JSON_ARRAY(),?)
+                    """, id + "_" + ++index, id, index, output.title(), output.description(), fileUrl(asset));
+        }
+    }
+
     private String writeAsset(String productId, String title, Rendered output) {
+        return writeAsset(productId, title, output.jpeg(), false);
+    }
+
+    private String writeAsset(String productId, String title, byte[] bytes, boolean png) {
         String asset = "ast_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        Path target = materials.resolve(asset + ".jpg");
+        Path target = materials.resolve(asset + (png ? ".png" : ".jpg"));
         jdbc.update("""
                 INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id)
-                VALUES(?,?,'IMAGE','image/jpeg',?,?,JSON_ARRAY('AI生成'),?)
-                """, asset, title, target.getFileName().toString(), output.jpeg().length, productId);
+                VALUES(?,?,'IMAGE',?,?,?,JSON_ARRAY('AI生成'),?)
+                """, asset, title, png ? "image/png" : "image/jpeg", target.getFileName().toString(), bytes.length, productId);
         try {
             Files.createDirectories(materials);
             Files.createFile(target);
@@ -210,7 +233,7 @@ public class ImageTaskStore {
                     }
                 }
             });
-            Files.write(target, output.jpeg(), StandardOpenOption.WRITE);
+            Files.write(target, bytes, StandardOpenOption.WRITE);
         } catch (IOException e) { throw new UncheckedIOException("生成图保存失败", e); }
         return asset;
     }

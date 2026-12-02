@@ -1,11 +1,12 @@
 /*
- * 文件职责：图像工具的 AI 编排服务 HTTP 客户端，转发去水印（watermark-erase）与产品精修（product-retouch）请求。
+ * 文件职责：图像工具的 AI 编排服务 HTTP 客户端，转发去水印（watermark-erase）、产品精修（product-retouch）与一键抠图（cutout）请求。
  * 主要内容：用 RestClient 携带内部令牌提交图片处理请求（长超时 375 秒），并将服务的 422 错误映射为带错误码的 AiOrchestratorException。
  */
 package com.marketing.businessapi.imagetools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException;
+import com.marketing.businessapi.imagetools.ImageToolsModels.CutoutPhoto;
 import com.marketing.businessapi.imagetools.ImageToolsModels.EditedPhoto;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -19,8 +20,8 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Forwards tool photos to the AI orchestrator's one-shot photo tools (watermark removal, product retouching):
- *  instruction-based edits by the image model, which need the same long timeout as rendered posters. */
+/** Forwards tool photos to the AI orchestrator's one-shot photo tools (watermark removal, product retouching,
+ *  cutout): instruction-based edits by the image model, which need the same long timeout as rendered posters. */
 @Component
 public class ImageToolsOrchestratorClient {
     private final RestClient client;
@@ -39,17 +40,21 @@ public class ImageToolsOrchestratorClient {
     }
 
     public EditedPhoto eraseWatermarks(String imageBase64) {
-        return postPhoto("watermark-erase", imageBase64);
+        return postPhoto("watermark-erase", imageBase64, EditedPhoto.class);
     }
 
     public EditedPhoto retouchProduct(String imageBase64) {
-        return postPhoto("product-retouch", imageBase64);
+        return postPhoto("product-retouch", imageBase64, EditedPhoto.class);
     }
 
-    private EditedPhoto postPhoto(String endpoint, String imageBase64) {
+    public CutoutPhoto cutout(String imageBase64) {
+        return postPhoto("cutout", imageBase64, CutoutPhoto.class);
+    }
+
+    private <T> T postPhoto(String endpoint, String imageBase64, Class<T> type) {
         var body = new LinkedHashMap<String, Object>();
         body.put("reference", imageBase64);
-        return post(endpoint, body, EditedPhoto.class);
+        return post(endpoint, body, type);
     }
 
     private <T> T post(String endpoint, Object body, Class<T> type) {

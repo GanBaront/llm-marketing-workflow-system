@@ -1,6 +1,6 @@
 """
 文件职责：FastAPI 应用与全部内部 HTTP 端点的定义。
-主要内容：app 暴露 /health 与 /internal/v1/generation/* 系列端点（文案 copy、商品图 product-image、图片分析 image-analysis、去水印 watermark-erase、精修 product-retouch、爆款复刻 remix/remix-parse）；中间件按端点限制请求体大小；require_internal_token 用 AI_INTERNAL_TOKEN 做 HMAC 常量时间比较认证；ImageProblem 异常统一转为 422 响应。
+主要内容：app 暴露 /health 与 /internal/v1/generation/* 系列端点（文案 copy、商品图 product-image、图片分析 image-analysis、去水印 watermark-erase、精修 product-retouch、抠图 cutout、爆款复刻 remix/remix-parse）；中间件按端点限制请求体大小；require_internal_token 用 AI_INTERNAL_TOKEN 做 HMAC 常量时间比较认证；ImageProblem 异常统一转为 422 响应。
 """
 import hmac
 import os
@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .schemas import CopyGenerationRequest, CopyGenerationResponse
 from .workflow import run_copy_workflow
-from . import product_images, product_retouch, remix, watermarks
+from . import cutout, product_images, product_retouch, remix, watermarks
 from .image_layout import ImageProblem
 
 app = FastAPI(title="Marketing AI Orchestrator", version="0.1.0")
@@ -21,7 +21,7 @@ MAX_REQUEST_BYTES = 256 * 1024
 @app.middleware("http")
 async def limit_internal_request_size(request: Request, call_next):
     if request.url.path.startswith("/internal/v1/generation/"):
-        limit = 4 * 1024 * 1024 if request.url.path.endswith(("/watermark-erase", "/product-retouch")) else (
+        limit = 4 * 1024 * 1024 if request.url.path.endswith(("/watermark-erase", "/product-retouch", "/cutout")) else (
             12 * 1024 * 1024 if request.url.path.endswith("/remix") else (
             15 * 1024 * 1024 if request.url.path.endswith(("/product-image", "/image-analysis")) else MAX_REQUEST_BYTES))
         content_length = request.headers.get("content-length")
@@ -77,6 +77,11 @@ def erase_marks(request: watermarks.EraseRequest):
 @app.post("/internal/v1/generation/product-retouch", dependencies=[Depends(require_internal_token)])
 def retouch_product(request: product_retouch.RetouchRequest):
     return product_retouch.retouch(request)
+
+
+@app.post("/internal/v1/generation/cutout", dependencies=[Depends(require_internal_token)])
+def cutout_product(request: cutout.CutoutRequest):
+    return cutout.cutout(request)
 
 
 @app.post("/internal/v1/generation/remix-parse", dependencies=[Depends(require_internal_token)])
