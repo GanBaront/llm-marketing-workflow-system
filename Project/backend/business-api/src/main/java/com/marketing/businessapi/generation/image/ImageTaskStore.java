@@ -45,6 +45,11 @@ public class ImageTaskStore {
 
     @Transactional
     public CreateTaskResponse create(CreateTaskRequest request) {
+        return create(request, null);
+    }
+
+    @Transactional
+    public CreateTaskResponse create(CreateTaskRequest request, UUID project) {
         String productId = request.productId();
         String productName = productName(productId);
         if (request.campaignId() != null && !request.campaignId().isBlank()) throw invalid("商品详情图从商品工作台独立创建。");
@@ -68,7 +73,7 @@ public class ImageTaskStore {
         }
         var brief = new Brief(productId, productName, request.referenceAssetId(), fileUrl(request.referenceAssetId()),
                 limit(request.imageDescription(), 1000, "商品描述不能超过 1000 字。"), List.copyOf(shots));
-        String id = "gen_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String id = com.marketing.businessapi.workflow.WorkflowPreview.taskId(project);
         var now = OffsetDateTime.now();
         tasks.save(new TaskResponse(id, TaskStatus.QUEUED, 0, "等待出图", null, null, now, now, null),
                 productId, null, "IMAGE_ONLY", request.copyTone().name(), request.imageRatio().name(), null);
@@ -143,7 +148,7 @@ public class ImageTaskStore {
     private Source source(String productId, String referenceId) {
         var files = jdbc.query("""
                 SELECT file_path, mime_type FROM marketing_assets
-                WHERE asset_id=? AND product_id=? AND status='ACTIVE' AND media_type='IMAGE'
+                WHERE asset_id=? AND product_id=? AND status IN ('ACTIVE','WORKFLOW_INPUT') AND media_type='IMAGE'
                 """, (rs, n) -> new Source(materials.resolve(rs.getString(1)).normalize(), rs.getString(2)), referenceId, productId);
         if (files.isEmpty()) throw invalid("原图必须是当前商品已关联、已启用的图片素材。");
         var src = files.get(0);
@@ -172,7 +177,7 @@ public class ImageTaskStore {
     public void saveOutput(String id, Brief brief, Role role, Rendered output, long millis) {
         String caption = brief.shotsOrEmpty().stream().filter(shot -> shot.role() == role).map(Shot::title)
                 .findFirst().orElse(role.label);
-        String asset = writeAsset(brief.productId(), caption + " · " + role.label, output);
+        String asset = writeAsset(brief.productId(), caption + " · " + role.label, output.jpeg(), false, id.startsWith("wf_"));
         jdbc.update("""
                 INSERT INTO generation_image_outputs(task_id,image_role,asset_id,model,duration_ms,width_px,height_px)
                 VALUES(?,?,?,?,?,?,?)
@@ -203,7 +208,7 @@ public class ImageTaskStore {
         for (ToolOutput output : outputs) {
             byte[] bytes = java.util.Base64.getDecoder().decode(output.base64());
             if (bytes.length == 0) throw new IllegalArgumentException("生成图片为空");
-            String asset = writeAsset(null, output.title(), bytes, output.png());
+            String asset = writeAsset(null, output.title(), bytes, output.png(), id.startsWith("wf_"));
             jdbc.update("""
                     INSERT INTO generation_candidates(candidate_id,task_id,sort_order,copy_title,copy_body,hashtags,image_url)
                     VALUES(?,?,?,?,?,JSON_ARRAY(),?)
@@ -212,16 +217,16 @@ public class ImageTaskStore {
     }
 
     private String writeAsset(String productId, String title, Rendered output) {
-        return writeAsset(productId, title, output.jpeg(), false);
+        return writeAsset(productId, title, output.jpeg(), false, false);
     }
 
-    private String writeAsset(String productId, String title, byte[] bytes, boolean png) {
+    private String writeAsset(String productId, String title, byte[] bytes, boolean png, boolean preview) {
         String asset = "ast_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         Path target = materials.resolve(asset + (png ? ".png" : ".jpg"));
         jdbc.update("""
-                INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id)
-                VALUES(?,?,'IMAGE',?,?,?,JSON_ARRAY('AI生成'),?)
-                """, asset, title, png ? "image/png" : "image/jpeg", target.getFileName().toString(), bytes.length, productId);
+                INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,status)
+                VALUES(?,?,'IMAGE',?,?,?,JSON_ARRAY('AI生成'),?,?)
+                """, asset, title, png ? "image/png" : "image/jpeg", target.getFileName().toString(), bytes.length, productId, preview ? "WORKFLOW_PREVIEW" : "ACTIVE");
         try {
             Files.createDirectories(materials);
             Files.createFile(target);

@@ -202,17 +202,17 @@ class ProductImageTests(unittest.TestCase):
                               focus={"box": [520, 520, 680, 680], "subject": "左耳机柄部侧面的圆孔"})
         with patch.object(bailian_images, "call_bailian", return_value={"data": [{"url": "https://oss.aliyuncs.com/a"}]}) as call, \
              patch.object(bailian_images, "fetch_result", return_value=self.photo):
-            bailian_images.generate_photo(product_images.model_input(detail.reference, detail.role, detail.focus, 0.75), detail,
+            bailian_images.generate_photo(product_images.model_input(detail.reference, detail.role, detail.focus), detail,
                                           detail.focus.subject)
         path, payload = call.call_args.args
         self.assertEqual(("images/generations", "1104x1472"), (path, payload["size"]))
-        # The model edits the framed part of the photo, widened to the canvas ratio, not the whole photo.
+        # The model edits the framed part of the photo, keeping the selection ratio, not the whole photo.
         self.assertNotEqual(reference_url(framed), payload["image"])
         part = Image.open(io.BytesIO(base64.b64decode(payload["image"].split("base64,", 1)[1])))
-        self.assertAlmostEqual(0.75, part.width / part.height, places=2)
+        self.assertAlmostEqual(4 / 3, part.width / part.height, places=2)
         self.assertGreaterEqual(min(part.size), product_images.MIN_CROP_SIDE)
         self.assertGreater(part.getpixel((part.width // 2, part.height // 2))[0], 150)
-        self.assertGreater(part.getpixel((3, 3))[2], part.getpixel((3, 3))[0])
+        self.assertGreater(part.getpixel((3, 3))[0], part.getpixel((3, 3))[2])
         prompt = payload["prompt"]
         self.assertIn("「左耳机柄部侧面的圆孔」", prompt)
         self.assertIn("电商微距特写", prompt)
@@ -228,7 +228,7 @@ class ProductImageTests(unittest.TestCase):
         framed = base64.b64encode(self.framed_photo()).decode()
         main = ImageRequest(reference=framed, role="MAIN", product_name="D1", title="D1",
                             focus={"box": [520, 520, 680, 680], "subject": "左耳机柄部侧面的圆孔"})
-        self.assertEqual(reference_url(framed), product_images.model_input(main.reference, main.role, main.focus, 1.0))
+        self.assertEqual(reference_url(framed), product_images.model_input(main.reference, main.role, main.focus))
         with patch.object(bailian_images, "call_bailian", return_value={"data": [{"url": "https://oss.aliyuncs.com/a"}]}) as call, \
              patch.object(bailian_images, "fetch_result", return_value=self.photo):
             render_image(main)
@@ -236,13 +236,12 @@ class ProductImageTests(unittest.TestCase):
         self.assertNotIn("左耳机柄部侧面的圆孔", call.call_args.args[1]["prompt"])
         self.assertIn("完整展示整件商品", call.call_args.args[1]["prompt"])
 
-    def test_crop_stays_inside_the_photo_and_widens_to_the_canvas(self):
-        # Large enough that the parts are not enlarged to the model's minimum size.
-        photo = Image.new("RGB", (4000, 4000))
-        self.assertEqual((1488, 1984), product_images.focus_crop(photo, [0, 0, 300, 300], 0.75).size)
-        # A box that is the whole square photo is still widened to the portrait canvas rather than padded.
-        self.assertEqual((3000, 4000), product_images.focus_crop(photo, [0, 0, 1000, 1000], 0.75).size)
-        self.assertEqual(768, min(product_images.focus_crop(Image.new("RGB", (1000, 1000)), [0, 0, 120, 120], 0.75).size))
+    def test_bottom_edge_wide_selection_excludes_pixels_outside_box(self):
+        photo = Image.new("RGB", (1000, 1000), "blue")
+        photo.paste("red", (230, 700, 930, 1000))
+        part = product_images.focus_crop(photo, [230, 700, 930, 1000])
+        self.assertEqual((1792, 768), part.size)
+        self.assertEqual(((255, 255), (0, 0), (0, 0)), part.getextrema())
 
     def test_analysis_frames_a_part_for_closeup_modules_only(self):
         message = ('{"description":"Black case","composition":"x","shots":['

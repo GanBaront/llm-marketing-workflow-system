@@ -17,7 +17,7 @@ public class KnowledgeController {
 
     @GetMapping
     public Page list(@RequestAttribute(value="authenticatedUserId", required=false) String user,
-                     @RequestParam(required=false) Category category, @RequestParam(required=false) Status status,
+                     @RequestParam(required=false) String category, @RequestParam(required=false) Status status,
                      @RequestParam(required=false) String keyword, @RequestParam(defaultValue="1") int page,
                      @RequestParam(defaultValue="20") int pageSize) {
         return service.list(user, category, status, keyword, page, pageSize);

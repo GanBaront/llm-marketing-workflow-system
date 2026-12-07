@@ -20,8 +20,8 @@ def excerpts(document: PublishedKnowledge):
                    "text": paragraph[start:start + 280]}
 
 
-def include_knowledge(context: dict, documents: list[PublishedKnowledge], category: str, channels: list[str]):
-    eligible = [doc for doc in documents if doc.category == category and (not doc.channel or doc.channel in channels)]
+def include_knowledge(context: dict, documents: list[PublishedKnowledge], categories: set[str], channels: list[str]):
+    eligible = [doc for doc in documents if doc.category.casefold() in categories and (not doc.channel or doc.channel in channels)]
     eligible.sort(key=lambda doc: doc.channel is None)
     selected = []
     base_length = len(compact_json(context))

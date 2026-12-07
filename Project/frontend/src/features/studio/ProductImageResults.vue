@@ -6,6 +6,8 @@ import { isAxiosError } from 'axios'
 import { generationApi, type GenerationTask, type ProductImage } from '../../shared/api/generation'
 import { imageRole } from '../../shared/imageRoles'
 
+import ResultImageFile from './ResultImageFile.vue'
+
 const props = defineProps<{task: GenerationTask; showInput?: boolean}>()
 const emit = defineEmits<{ retried: [id: string] }>()
 type Item = { key: string; name: string; title: string; text: string; focus?: string | null; image?: ProductImage }
@@ -42,10 +44,13 @@ async function retry() {
       </div>
     </section>
     <div class="pair">
-      <figure v-for="(item, index) in items" :key="item.key">
-        <a v-if="item.image" :href="item.image.fileUrl" target="_blank" rel="noopener">
-          <img :src="item.image.fileUrl" :alt="item.name">
+      <ResultImageFile v-for="(item, index) in items" :key="item.key" :asset-id="item.image?.assetId" v-slot="{ url, error, retry: reload }">
+      <figure>
+        <a v-if="url" :href="url" target="_blank" rel="noopener">
+          <img :src="url" :alt="item.name">
         </a>
+        <div v-else-if="error" class="waiting" role="alert">{{ error }} <button type="button" @click="reload">重新加载</button></div>
+        <div v-else-if="item.image" class="waiting">正在加载图片…</div>
         <div v-else class="waiting">{{ task.status === 'FAILED' ? '未生成' : '等待出图' }}</div>
         <figcaption><strong>第 {{ index + 1 }} 张 · {{ item.name }}<template v-if="item.title"> · {{ item.title }}</template></strong>
           <small v-if="item.focus" class="focus">特写局部：{{ item.focus }}</small>
@@ -53,10 +58,11 @@ async function retry() {
           <template v-if="item.image">
             <small>{{ item.image.width }} × {{ item.image.height }} · {{ (item.image.durationMs / 1000).toFixed(1) }} 秒</small>
             <small>{{ item.image.model }}</small>
-            <a :href="item.image.fileUrl" :download="`${item.name}-${task.taskId}.jpg`">下载{{ item.name }}</a>
+            <a v-if="url" :href="url" :download="`${item.name}-${task.taskId}.jpg`">下载{{ item.name }}</a>
           </template>
         </figcaption>
       </figure>
+      </ResultImageFile>
     </div>
     <el-button v-if="task.status === 'FAILED' && task.imageRetryCount === 0" :loading="retrying" @click="retry">
       {{ images.length ? '补生成缺少的图片' : '重试图片任务' }}

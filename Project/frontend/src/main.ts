@@ -11,6 +11,7 @@ const app = createApp(App)
 app.use(createPinia()).use(router)
 const elementComponents: Record<string, () => Promise<Component>> = {
   ElAlert: () => import('element-plus/es/components/alert/index').then((module) => module.default),
+  ElAutocomplete: () => import('element-plus/es/components/autocomplete/index').then((module) => module.default),
   ElButton: () => import('element-plus/es/components/button/index').then((module) => module.default),
   ElCard: () => import('element-plus/es/components/card/index').then((module) => module.default),
   ElCheckbox: () => import('element-plus/es/components/checkbox/index').then((module) => module.default),

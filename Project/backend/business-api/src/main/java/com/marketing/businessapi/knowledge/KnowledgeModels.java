@@ -13,22 +13,21 @@ import java.util.UUID;
 public final class KnowledgeModels {
     private KnowledgeModels() {}
 
-    public enum Category { fresh, digital, general }
     public enum Status { DRAFT, PENDING, APPROVED, REJECTED, PUBLISHED, RETIRED }
     public enum Action { SUBMIT, APPROVE, REJECT, PUBLISH, RETIRE }
     public record Draft(@NotBlank @Size(max=120) String title, @Size(max=40) String channel,
                         @NotBlank @Size(max=2000) String body) {}
-    public record Create(@NotNull UUID requestId, @NotNull Category category, @NotNull @Valid Draft draft) {}
+    public record Create(@NotNull UUID requestId, @NotBlank @Size(max=16) String category, @NotNull @Valid Draft draft) {}
     public record Edit(@Positive int revision, @NotNull @Valid Draft draft) {}
     public record NextVersion(@Positive int expectedVersion) {}
     public record Decision(@NotNull Action action, @Positive int revision, @Size(max=500) String comment) {}
     public record Viewer(String userId, boolean canReview, boolean canPublish) {}
-    public record Summary(String id, Category category, boolean demo, String title, Status status,
+    public record Summary(String id, String category, boolean demo, String title, Status status,
                           int latestVersion, Integer publishedVersion, LocalDateTime updatedAt) {}
     public record Version(int version, int revision, String title, String channel, String body, Status status,
                           String authorId, String author, String reviewer, String reviewNote, String publisher,
                           String retiredBy, LocalDateTime submittedAt, LocalDateTime reviewedAt,
                           LocalDateTime publishedAt, LocalDateTime retiredAt, LocalDateTime updatedAt) {}
     public record Detail(Summary article, List<Version> versions, Viewer viewer) {}
-    public record Page(List<Summary> items, int page, int pageSize, long total, Viewer viewer) {}
+    public record Page(List<Summary> items, int page, int pageSize, long total, Viewer viewer, List<String> categories) {}
 }

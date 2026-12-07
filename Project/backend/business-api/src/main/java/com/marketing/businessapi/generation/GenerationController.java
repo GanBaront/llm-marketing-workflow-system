@@ -31,8 +31,8 @@ public class GenerationController {
 
     @PostMapping("/generation-tasks")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public CreateTaskResponse create(@Valid @RequestBody CreateTaskRequest request) {
-        if (request.mode() == GenerationMode.IMAGE_ONLY) return images.create(request);
+    public CreateTaskResponse create(@Valid @RequestBody CreateTaskRequest request, @RequestParam(required=false) java.util.UUID workflowProject) {
+        if (request.mode() == GenerationMode.IMAGE_ONLY) return workflowProject == null ? images.create(request) : images.createPreview(request, workflowProject);
         if (request.mode() == GenerationMode.TEXT_AND_IMAGE)
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "FEATURE_NOT_AVAILABLE:图文协同生成尚未开放。");

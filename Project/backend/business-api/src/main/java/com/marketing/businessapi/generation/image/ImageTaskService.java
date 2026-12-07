@@ -35,6 +35,9 @@ public class ImageTaskService {
     }
 
     public CreateTaskResponse create(CreateTaskRequest request) { return submit(store.create(request), false); }
+    public CreateTaskResponse createPreview(CreateTaskRequest request, java.util.UUID project) {
+        return submit(store.create(request, project), false);
+    }
     public CreateTaskResponse retry(String id) { return submit(store.enqueueRetry(id), true); }
 
     private CreateTaskResponse submit(CreateTaskResponse queued, boolean retry) {

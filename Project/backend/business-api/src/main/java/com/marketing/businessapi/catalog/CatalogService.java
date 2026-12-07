@@ -18,7 +18,12 @@ import java.util.UUID;
 public class CatalogService {
     private final CatalogRepository repository;
 
-    public CatalogService(CatalogRepository repository) { this.repository = repository; }
+    private final ProductImages images;
+
+    public CatalogService(CatalogRepository repository, ProductImages images) {
+        this.repository = repository;
+        this.images = images;
+    }
 
     public BrandPage listBrands(String keyword, String status, int page, int pageSize) {
         validatePage(page, pageSize);
@@ -51,6 +56,8 @@ public class CatalogService {
     public ManagedProduct createProduct(ProductRequest request) {
         validateBrand(request.brandId());
         String id = newId("prd");
+        if (request.removeImageAssetId() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "新建商品无需删除原图");
+        images.lockNewImage(request.imageUrl());
         repository.insertProduct(id, request, statusOrDefault(request.status()), Boolean.TRUE.equals(request.demo()));
         return repository.findProduct(id);
     }
@@ -60,7 +67,10 @@ public class CatalogService {
         validateBrand(request.brandId());
         boolean demo = request.demo() != null && request.demo();
         if (!repository.productExists(id)) throw notFound("商品不存在");
+        images.lockNewImage(request.imageUrl());
+        if (request.removeImageAssetId() != null) images.checkOriginal(id, request.removeImageAssetId(), request.imageUrl());
         repository.updateProduct(id, request, statusOrDefault(request.status()), demo);
+        if (request.removeImageAssetId() != null) images.removeUnused(request.removeImageAssetId());
         return repository.findProduct(id);
     }
 

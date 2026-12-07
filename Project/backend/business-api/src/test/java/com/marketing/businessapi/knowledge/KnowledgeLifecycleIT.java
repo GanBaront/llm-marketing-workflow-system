@@ -4,7 +4,9 @@
  */
 package com.marketing.businessapi.knowledge;
 
+import com.marketing.businessapi.auth.AdministratorAccess;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.marketing.businessapi.workflow.ProjectController;
 import com.marketing.businessapi.knowledge.KnowledgeModels.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +38,7 @@ class KnowledgeLifecycleIT {
         @Bean JdbcTemplate jdbc(DataSource db) { return new JdbcTemplate(db); }
         @Bean DataSourceTransactionManager tm(DataSource db) { return new DataSourceTransactionManager(db); }
         @Bean ObjectMapper mapper() { return new ObjectMapper(); }
-        @Bean KnowledgeAccess access() { return new KnowledgeAccess("author, reviewer", "publisher"); }
+        @Bean KnowledgeAccess access() { return new KnowledgeAccess("author, reviewer", "publisher", new AdministratorAccess("super-user")); }
     }
 
     @Autowired KnowledgeService service;
@@ -44,7 +46,7 @@ class KnowledgeLifecycleIT {
     @Autowired JdbcTemplate jdbc;
     private final String product = "qa_" + UUID.randomUUID();
     private final String channel = UUID.randomUUID().toString();
-    private final Create request = new Create(UUID.randomUUID(), Category.fresh, new Draft("测试资料", channel, "原始指引"));
+    private final Create request = new Create(UUID.randomUUID(), "fresh", new Draft("测试资料", channel, "原始指引"));
     private String id;
 
     @BeforeEach
@@ -74,7 +76,7 @@ class KnowledgeLifecycleIT {
         assertEquals(Status.REJECTED, next.versions().getLast().status());
         assertTrue(excerpts().isEmpty());
         fails(409, () -> service.revise("author", id, new NextVersion(1)));
-        assertTrue(service.list("reader", Category.fresh, Status.DRAFT, "修订标题", 1, 20).items().stream()
+        assertTrue(service.list("reader", "fresh", Status.DRAFT, "修订标题", 1, 20).items().stream()
                 .anyMatch(a -> a.id().equals(id)));
     }
 
@@ -120,6 +122,41 @@ class KnowledgeLifecycleIT {
         assertEquals(List.of(1), excerpts());
         assertEquals("digital", retrieval.category("生鲜 ＞ ＤＩＧＩＴＡＬ"));
         assertEquals("general", retrieval.category("数码配饰周边"));
+    }
+
+    @Test
+    void customCategoryCanBeListedFilteredAndRetrievedAfterPublication() {
+        id = service.create("author", new Create(UUID.randomUUID(), "服装", request.draft())).article().id();
+        var page = service.list("reader", "服装", null, null, 1, 100);
+        assertTrue(page.categories().contains("服装"));
+        assertTrue(page.items().stream().anyMatch(article -> article.id().equals(id)));
+        act("author", 1, 1, Action.SUBMIT);
+        act("reviewer", 1, 2, Action.APPROVE);
+        act("publisher", 1, 3, Action.PUBLISH);
+        assertTrue(retrieval.select(product, "服装", List.of(channel)).stream().anyMatch(k -> k.articleId().equals(id)));
+    }
+
+    @Test
+    void administratorCanEditOthersAndApproveOwnDraft() {
+        service.edit("super-user", id, 1, new Edit(1, request.draft()));
+        id = service.create("super-user", new Create(UUID.randomUUID(), "服装", request.draft())).article().id();
+        act("super-user", 1, 1, Action.SUBMIT);
+        act("super-user", 1, 2, Action.APPROVE);
+        assertEquals(1, act("super-user", 1, 3, Action.PUBLISH).article().publishedVersion());
+        act("super-user", 1, 4, Action.RETIRE);
+    }
+
+    @Test
+    void administratorCanManageAnotherOwnersProject() {
+        var projects = new ProjectController(jdbc, new ObjectMapper(), new AdministratorAccess("super-user"));
+        var project = projects.create("author", new ProjectController.Name("权限测试"));
+        assertFalse(projects.list("reader").stream().anyMatch(item -> item.id().equals(project.id())));
+        fails(404, () -> projects.get("reader", project.id()));
+        assertTrue(projects.list("super-user").stream().anyMatch(item -> item.id().equals(project.id())));
+        projects.update("super-user", project.id(), new ProjectController.Edit(0, project.board()));
+        assertEquals(1, projects.get("author", project.id()).revision());
+        projects.delete("super-user", project.id());
+        fails(404, () -> projects.get("author", project.id()));
     }
 
     private List<Integer> excerpts() {

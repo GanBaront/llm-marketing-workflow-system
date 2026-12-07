@@ -6,7 +6,7 @@ import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'
 import { studioTools, toolPath } from '../../features/studio/tools'
 import { http } from '../api/http'
-import { Bell, BookOpen, ChevronDown, CircleHelp, FileImage, LayoutDashboard, Megaphone, Package, Settings2, ShieldCheck, Sparkles, Store, Workflow } from 'lucide-vue-next'
+import { Bell, BookOpen, ChevronDown, CircleHelp, FileImage, LayoutDashboard, GitBranch, Package, Settings2, ShieldCheck, Sparkles, Store, Workflow } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,8 +22,8 @@ watch(() => route.path, () => {
 }, { immediate: true })
 const groups = [
   { label: '工作空间', items: [
+    { label: '创作工作流', icon: GitBranch, path: '/workflows' },
     { label: 'AI 内容生成', icon: Sparkles, path: '/generation' },
-    { label: '营销活动', icon: Megaphone, path: '/campaigns' },
     { label: '数据概览', icon: LayoutDashboard, path: '/dashboard' },
     { label: '任务中心', icon: Workflow, path: '/tasks' },
   ] },

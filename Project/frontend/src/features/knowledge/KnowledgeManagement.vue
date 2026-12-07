@@ -3,14 +3,15 @@
 // 主要交互：筛选与分页查询（带过期请求丢弃）、点击标题或新建按钮打开 KnowledgeDrawer 抽屉进行编辑与流转。
 import { onMounted, ref } from 'vue'
 import { isAxiosError } from 'axios'
-import { categoryNames, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
-import type { Article, Category, Status, Viewer } from '../../shared/api/knowledge'
+import { categoryLabel, categoryNames, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
+import type { Article, Status, Viewer } from '../../shared/api/knowledge'
 import KnowledgeDrawer from './KnowledgeDrawer.vue'
 
 const items = ref<Article[]>([])
 const viewer = ref<Viewer>()
 const keyword = ref('')
-const category = ref<Category | 'ALL'>('ALL')
+const category = ref('')
+const categories = ref(Object.keys(categoryNames))
 const status = ref<Status | 'ALL'>('ALL')
 const page = ref(1)
 const pageSize = 20
@@ -25,9 +26,10 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await knowledgeApi.list({ keyword: keyword.value.trim() || undefined, category: category.value === 'ALL' ? undefined : category.value,
+    const data = await knowledgeApi.list({ keyword: keyword.value.trim() || undefined, category: category.value || undefined,
       status: status.value === 'ALL' ? undefined : status.value, page: page.value, pageSize })
     if (token !== sequence) return
+    categories.value = [...new Set([...Object.keys(categoryNames), ...data.categories])]
     items.value = data.items
     total.value = data.total
     viewer.value = data.viewer
@@ -52,8 +54,8 @@ onMounted(load)
     </header>
     <form class="filters" @submit.prevent="search">
       <el-input v-model="keyword" clearable aria-label="资料标题" placeholder="搜索资料标题" @clear="search" />
-      <el-select v-model="category" aria-label="筛选类别" placeholder="全部类别" @change="search"><el-option label="全部类别" value="ALL" />
-        <el-option v-for="(label, key) in categoryNames" :key="key" :label="label" :value="key" /></el-select>
+      <el-select v-model="category" aria-label="筛选类别" placeholder="全部类别" @change="search"><el-option label="全部类别" value="" />
+        <el-option v-for="key in categories" :key="key" :label="categoryLabel(key)" :value="key" /></el-select>
       <el-select v-model="status" aria-label="筛选当前修订状态" placeholder="全部修订状态" @change="search"><el-option label="全部修订状态" value="ALL" />
         <el-option v-for="(label, key) in statusNames" :key="key" :label="label" :value="key" /></el-select>
       <el-button native-type="submit">查询</el-button>
@@ -65,7 +67,7 @@ onMounted(load)
           <button class="title-link" @click="drawer = { id: row.id }">{{ row.title }}</button>
           <el-tag v-if="row.demo" size="small" type="info">演示</el-tag>
         </template></el-table-column>
-        <el-table-column label="类别" width="82"><template #default="{ row }: { row: Article }">{{ categoryNames[row.category] }}</template></el-table-column>
+        <el-table-column label="类别" width="82"><template #default="{ row }: { row: Article }">{{ categoryLabel(row.category) }}</template></el-table-column>
         <el-table-column label="当前修订" min-width="125"><template #default="{ row }: { row: Article }">v{{ row.latestVersion }} · {{ statusNames[row.status] }}</template></el-table-column>
         <el-table-column label="线上版本" width="102"><template #default="{ row }"><span :class="{ live: row.publishedVersion }">{{ row.publishedVersion ? 'v' + row.publishedVersion : '未上线' }}</span></template></el-table-column>
         <el-table-column label="更新时间" min-width="165"><template #default="{ row }">{{ displayTime(row.updatedAt) }}</template></el-table-column>
@@ -78,7 +80,7 @@ onMounted(load)
       <p>可起草资料{{ viewer.canReview ? '、审核他人稿件' : '' }}{{ viewer.canPublish ? '、发布及停用资料' : '' }}。</p>
       <p>当前账号 ID <code>{{ viewer.userId }}</code></p>
     </details>
-    <KnowledgeDrawer v-if="drawer" :article-id="drawer.id" @close="drawer = undefined" @changed="load" />
+    <KnowledgeDrawer v-if="drawer" :article-id="drawer.id" :categories="categories" @close="drawer = undefined" @changed="load" />
   </section>
 </template>
 

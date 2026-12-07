@@ -195,3 +195,13 @@ CREATE TABLE IF NOT EXISTS knowledge_versions (
   PRIMARY KEY (article_id,version_no),
   CONSTRAINT fk_knowledge_version_article FOREIGN KEY (article_id) REFERENCES knowledge_articles(article_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS creative_projects (
+  id CHAR(36) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  board JSON NOT NULL,
+  revision BIGINT NOT NULL DEFAULT 0,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX ix_creative_projects_owner (owner_id, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

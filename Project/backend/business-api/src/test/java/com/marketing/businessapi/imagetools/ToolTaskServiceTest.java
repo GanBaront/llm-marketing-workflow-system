@@ -27,7 +27,7 @@ class ToolTaskServiceTest {
         var batch = service.submit(List.of(
                 new ToolTaskService.Job("REMIX", () -> { throw new IllegalStateException(); }),
                 new ToolTaskService.Job("REMIX", () -> { throw new AssertionError("已取消的任务被执行"); }),
-                new ToolTaskService.Job("CUTOUT", () -> outputs)));
+                new ToolTaskService.Job("CUTOUT", () -> outputs)), null);
         assertEquals(3, batch.size());
         assertTrue(batch.stream().allMatch(task -> task.status() == TaskStatus.QUEUED));
         verify(tasks, times(3)).save(any(), isNull(), isNull(), anyString(), anyString(), anyString(), isNull());

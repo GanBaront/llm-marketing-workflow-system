@@ -4,6 +4,9 @@ import { isAxiosError } from 'axios'
 import { http } from './http'
 
 export const categoryNames = { fresh: '生鲜', digital: '数码', general: '通用' } as const
+export function categoryLabel(value: string) {
+  return Object.hasOwn(categoryNames, value) ? categoryNames[value as Category] : value
+}
 export const statusNames = {
   DRAFT: '草稿', PENDING: '待审核', APPROVED: '待发布', REJECTED: '已退回', PUBLISHED: '已发布', RETIRED: '已停用',
 } as const
@@ -13,7 +16,7 @@ export type Action = 'SUBMIT' | 'APPROVE' | 'REJECT' | 'PUBLISH' | 'RETIRE'
 export interface Draft { title: string; channel: string | null; body: string }
 export interface Viewer { userId: string; canReview: boolean; canPublish: boolean }
 export interface Article {
-  id: string; title: string; category: Category; status: Status; demo: boolean
+  id: string; title: string; category: string; status: Status; demo: boolean
   latestVersion: number; publishedVersion?: number; updatedAt: string
 }
 export interface Version extends Omit<Draft, 'channel'> {
@@ -23,15 +26,15 @@ export interface Version extends Omit<Draft, 'channel'> {
   submittedAt?: string; reviewedAt?: string; publishedAt?: string; retiredAt?: string; updatedAt: string
 }
 export interface Detail { article: Article; versions: Version[]; viewer: Viewer }
-interface Page { items: Article[]; total: number; viewer: Viewer }
+interface Page { categories: string[]; items: Article[]; total: number; viewer: Viewer }
 const base = '/v1/knowledge'
 const path = (id: string) => base + '/' + encodeURIComponent(id)
 export const knowledgeApi = {
-  async list(params: { keyword?: string; category?: Category; status?: Status; page: number; pageSize: number }) {
+  async list(params: { keyword?: string; category?: string; status?: Status; page: number; pageSize: number }) {
     return (await http.get<Page>(base, { params })).data
   },
   async get(id: string) { return (await http.get<Detail>(path(id))).data },
-  async create(requestId: string, category: Category, draft: Draft) {
+  async create(requestId: string, category: string, draft: Draft) {
     return (await http.post<Detail>(base, { requestId, category, draft })).data
   },
   async edit(id: string, version: Version, draft: Draft) {

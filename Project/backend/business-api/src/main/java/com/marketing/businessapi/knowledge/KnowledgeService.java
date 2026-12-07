@@ -27,7 +27,7 @@ public class KnowledgeService {
     }
 
     @Transactional(readOnly=true)
-    public Page list(String user, Category category, Status status, String keyword, int page, int pageSize) {
+    public Page list(String user, String category, Status status, String keyword, int page, int pageSize) {
         return catalog.list(access.viewer(user), category, status, keyword, page, pageSize);
     }
 
@@ -40,9 +40,9 @@ public class KnowledgeService {
         jdbc.update("""
                 INSERT INTO knowledge_articles(article_id,category,created_by) VALUES(?,?,?)
                 ON DUPLICATE KEY UPDATE article_id=knowledge_articles.article_id
-                """, id, request.category().name(), user);
+                """, id, request.category().strip(), user);
         var head = catalog.lock(id);
-        require(head.creator().equals(user) && head.category() == request.category(), "创建请求标识已被使用");
+        require(head.creator().equals(user) && head.category().equals(request.category().strip()), "创建请求标识已被使用");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_versions WHERE article_id=?", Integer.class, id) == 0) {
             Draft draft = request.draft();
             jdbc.update("""
@@ -98,7 +98,7 @@ public class KnowledgeService {
                         """, id, version);
             }
             case APPROVE, REJECT -> {
-                permit(actor.canReview() && !user.equals(current.author()), "需要其他指定审核人审核此稿");
+                permit(actor.canReview() && (access.isAdministrator(user) || !user.equals(current.author())), "需要其他指定审核人审核此稿");
                 require(current.status() == Status.PENDING, "此版本未处于待审核状态");
                 String note = clean(decision.comment());
                 boolean reject = decision.action() == Action.REJECT;
@@ -151,8 +151,8 @@ public class KnowledgeService {
         jdbc.update("UPDATE knowledge_articles SET updated_at=NOW(3) WHERE article_id=?", id);
     }
 
-    private static void author(Viewer actor, State current) {
-        permit(actor.userId().equals(current.author()), "仅本稿作者可编辑或提交");
+    private void author(Viewer actor, State current) {
+        permit(access.isAdministrator(actor.userId()) || actor.userId().equals(current.author()), "仅本稿作者可编辑或提交");
     }
 
     private static String clean(String s) { return s == null || s.isBlank() ? null : s.strip(); }

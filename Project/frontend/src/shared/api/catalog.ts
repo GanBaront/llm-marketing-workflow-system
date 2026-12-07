@@ -86,7 +86,7 @@ export const catalogApi = {
     const response = await http.get<Page<Product>>('/v1/management/products', { params })
     return response.data
   },
-  async saveProduct(id: string | null, payload: ProductInput) {
+  async saveProduct(id: string | null, payload: ProductInput & { removeImageAssetId?: string }) {
     const response = id
       ? await http.put<Product>(`/v1/management/products/${encodeURIComponent(id)}`, payload)
       : await http.post<Product>('/v1/management/products', payload)

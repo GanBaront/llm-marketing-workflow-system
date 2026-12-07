@@ -4,6 +4,7 @@
  */
 package com.marketing.businessapi.knowledge;
 
+import com.marketing.businessapi.auth.AdministratorAccess;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -14,19 +15,24 @@ import java.util.stream.Collectors;
 
 @Component
 public class KnowledgeAccess {
+    private final AdministratorAccess administrators;
     private final Set<String> reviewers;
     private final Set<String> publishers;
 
     public KnowledgeAccess(@Value("${app.knowledge.reviewer-ids:}") String reviewers,
-                           @Value("${app.knowledge.publisher-ids:}") String publishers) {
+                           @Value("${app.knowledge.publisher-ids:}") String publishers, AdministratorAccess administrators) {
+        this.administrators = administrators;
         this.reviewers = ids(reviewers);
         this.publishers = ids(publishers);
     }
 
     public KnowledgeModels.Viewer viewer(String id) {
         if (id == null || id.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
-        return new KnowledgeModels.Viewer(id, reviewers.contains(id), publishers.contains(id));
+        boolean admin = isAdministrator(id);
+        return new KnowledgeModels.Viewer(id, admin || reviewers.contains(id), admin || publishers.contains(id));
     }
+
+    boolean isAdministrator(String id) { return administrators.includes(id); }
 
     private static Set<String> ids(String value) {
         return Arrays.stream(value.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());

@@ -2,12 +2,12 @@ import { generationApi, type GenerationTask, type TaskCreated } from './generati
 import { http } from './http'
 import type { RemixGenerateRequest } from './remix'
 
-export async function submitPhoto(tool: 'retouch' | 'watermark' | 'cutout', image: string, mimeType: string) {
-  return (await http.post<TaskCreated>(`/v1/tool-tasks/${tool}`, { image, mimeType })).data
+export async function submitPhoto(tool: 'retouch' | 'watermark' | 'cutout', image: string, mimeType: string, workflowProject?: string) {
+  return (await http.post<TaskCreated>(`/v1/tool-tasks/${tool}`, { image, mimeType }, {params:{workflowProject}})).data
 }
 
-export async function submitReplicas(batch: Omit<RemixGenerateRequest, 'reference'> & { references: string[] }) {
-  return (await http.post<TaskCreated[]>('/v1/tool-tasks/remix', batch)).data
+export async function submitReplicas(batch: Omit<RemixGenerateRequest, 'reference'> & { references: string[] }, workflowProject?: string) {
+  return (await http.post<TaskCreated[]>('/v1/tool-tasks/remix', batch, {params:{workflowProject}})).data
 }
 
 export async function cancelReplicas(ids: string[]) {

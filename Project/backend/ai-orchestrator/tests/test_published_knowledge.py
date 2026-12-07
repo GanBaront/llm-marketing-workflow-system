@@ -35,6 +35,14 @@ class PublishedKnowledgeTests(unittest.TestCase):
                          [(s["article_id"], s["version"], s["chunk_index"]) for s in sources])
         self.assertEqual(["f1"], result["workflow_trace"].cited_fact_ids)
 
+    def test_custom_category_reaches_prompt(self):
+        data = request("服装", []).model_dump()
+        data["published_knowledge"] = [doc("clothes", "服装", "描述面料。"), doc("other", "家居", "描述尺寸。")]
+        model = ScriptedModel(candidate("欢迎了解商品。"))
+        run_copy_workflow(CopyGenerationRequest.model_validate(data), lambda: model)
+        sources = json.loads(model.prompts[0]).get("category_knowledge", [])
+        self.assertEqual(["clothes"], [s["article_id"] for s in sources])
+
     def test_knowledge_ids_cannot_be_cited_as_product_facts(self):
         bad = candidate("商品推荐。", "fresh-guide")
         model = ScriptedModel(bad, bad)

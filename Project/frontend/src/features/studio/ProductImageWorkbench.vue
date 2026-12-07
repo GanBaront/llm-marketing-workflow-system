@@ -9,6 +9,7 @@ import { catalogApi, type Product, type ProductFact } from '../../shared/api/cat
 import { materialsApi, type Asset } from '../../shared/api/materials'
 import { generationApi, type GenerationTask, type ImageBrief, type ImagePlanShot } from '../../shared/api/generation'
 import { imageRoles, imageRole, compositionTagsFor, looksLikeRequirement, type ImageRole } from '../../shared/imageRoles'
+import ManualFocusPicker from './ManualFocusPicker.vue'
 import FocusCropPreview from './FocusCropPreview.vue'
 import MaterialInput from './MaterialInput.vue'
 import ProductImageResults from './ProductImageResults.vue'
@@ -22,7 +23,8 @@ const facts = ref<ProductFact[]>([])
 const assets = ref<Asset[]>([])
 const assetId = ref('')
 const description = ref('')
-const shots = ref<ImagePlanShot[]>([])
+type EditableShot = ImagePlanShot & { manualSubject?: string }
+const shots = ref<EditableShot[]>([])
 const analysisModel = ref('')
 const compositionHint = ref('')
 const inputError = ref('')
@@ -48,9 +50,15 @@ function focusValid(focus: ImagePlanShot['focus']): boolean {
   return box.length === 4 && box.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)
     && x2 - x1 >= 60 && y2 - y1 >= 60 && !!focus.subject?.trim() && focus.subject.trim().length <= 40
 }
+const subjectPrefix = '从整张原图中定位并放大：'
+function shotComposition(shot: EditableShot) {
+  const subject = shot.manualSubject?.trim()
+  const style = shot.composition?.trim() ?? ''
+  return subject && !shot.focus ? [subjectPrefix + subject, style].filter(Boolean).join('\n') : style
+}
 const planValid = computed(() => shots.value.length > 0
   && shots.value.every(s => s.title.trim() && s.title.length <= 80 && (s.text?.length ?? 0) <= 160
-    && (s.composition?.length ?? 0) <= 200 && focusValid(s.focus)))
+    && shotComposition(s).length <= 200 && focusValid(s.focus)))
 const canAnalyze = computed(() => !!source.value && enabledRoles.value.size > 0 && !active.value && !analyzing.value && !loading.value)
 const canSubmit = computed(() => !!source.value && planValid.value && description.value.length <= 1000
   && !active.value && !loading.value && !analyzing.value)
@@ -59,9 +67,16 @@ const preview = computed(() => task.value?.imageInput?.shots?.length ? task.valu
 /** Roles of the task in view that already have an image, shown next to the plan on the left. */
 const doneRoles = computed(() => new Set(task.value?.result?.candidates[0]?.images?.map(i => i.role)))
 /** Plan of a saved task, as the form edits it: the backend stores facts, the form keeps their ids. */
-function shotsOf(brief: ImageBrief): ImagePlanShot[] {
-  return (brief.shots ?? []).map(s => ({role: s.role, title: s.title ?? '', text: s.text ?? '',
-    composition: s.composition ?? '', focus: s.focus ?? null, factIds: s.factIds ?? (s.facts ?? []).map(f => String(f.id))}))
+function shotsOf(brief: ImageBrief): EditableShot[] {
+  return (brief.shots ?? []).map(s => {
+    const composition = s.composition ?? ''
+    const manual = !s.focus && imageRole(s.role)?.closeup && composition.startsWith(subjectPrefix)
+    const [first, ...rest] = composition.split('\n')
+    return {role: s.role, title: s.title ?? '', text: s.text ?? '',
+      manualSubject: manual ? first.slice(subjectPrefix.length) : '',
+      composition: manual ? rest.join('\n') : composition, focus: s.focus ?? null,
+      factIds: s.factIds ?? (s.facts ?? []).map(f => String(f.id))}
+  })
 }
 
 /** Set while a task is opened from its link: the plan stays on the left and the results on the right. */
@@ -213,7 +228,7 @@ async function submit() {
       copyTone: 'PROFESSIONAL', imageRatio: 'SQUARE_1_1', referenceAssetId: assetId.value,
       imageDescription: description.value.trim(),
       imageShots: shots.value.map(s => ({role: s.role, title: s.title.trim(), text: s.text.trim(),
-        confirmedFactIds: s.factIds, composition: (s.composition ?? '').trim(),
+        confirmedFactIds: s.factIds, composition: shotComposition(s),
         focus: s.focus && imageRole(s.role)?.closeup ? {box: [...s.focus.box], subject: s.focus.subject.trim()} : null}))})
     task.value = null
     await router.replace({query: {...route.query, taskId: created.taskId}})
@@ -284,19 +299,22 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
                   <div class="focus-controls">
                     <label :for="`img-focus-${shot.role}`">特写这个局部</label>
                     <input :id="`img-focus-${shot.role}`" v-model="shot.focus.subject" maxlength="40" :disabled="active" aria-label="特写部位名称">
-                    <small class="hint">AI 分析框出的局部，出图时只拍它并放大到占满画面；名字可以改，用来告诉 AI 拍的是什么。</small>
-                    <button type="button" class="link" :disabled="active" @click="shot.focus = null">改用整张原图</button>
+                    <small class="hint">生成时会将选区裁成参考图，并用部位描述指导特写取景。</small>
                   </div>
                 </template>
-                <template v-else>
-                  <div class="focus-empty">未框选<br>局部</div>
-                  <div class="focus-controls">
-                    <small class="hint">还没有框选要放大的局部，这张图会用整张原图出图。点「AI 分析」会自动框出最值得放大的部位。</small>
-                  </div>
-                </template>
+                <div v-else class="focus-controls">
+                  <label :for="`img-focus-${shot.role}`">要放大的局部</label>
+                  <input :id="`img-focus-${shot.role}`" v-model="shot.manualSubject" maxlength="40" :disabled="active"
+                         placeholder="例如：放大耳机收纳盒充电口">
+                </div>
               </div>
+              <ManualFocusPicker v-if="source && imageRole(shot.role)?.closeup" :key="source.assetId" :src="source.fileUrl"
+                                 :focus="shot.focus" :subject="shot.manualSubject" :disabled="active || analyzing"
+                                 @whole="shot.manualSubject = shot.focus?.subject; shot.focus = null"
+                                 @select="shot.focus = $event" />
               <textarea v-model="shot.composition" rows="2" maxlength="200" :disabled="active" aria-label="画面要求"
                         :placeholder="imageRole(shot.role)?.closeup ? '光线、景深、背景，例如：侧光微距，深色磨砂背景，浅景深' : '场景、视角、光线、背景，例如：木桌一角，早晨的窗光'"></textarea>
+              <small v-if="shotComposition(shot).length > 200" class="warn">局部描述与画面要求合计过长，请缩短 {{ shotComposition(shot).length - 200 }} 个字。</small>
               <div class="tag-row" role="group" aria-label="画面要求标签">
                 <button v-for="tag in compositionTagsFor(shot.role)" :key="tag" type="button" class="tag" :disabled="active"
                         :class="{on: (shot.composition ?? '').split(/[，,]/).map(s => s.trim()).includes(tag)}" @click="toggleCompositionTag(shot, tag)">{{ tag }}</button>
@@ -377,7 +395,6 @@ textarea{resize:vertical;line-height:1.6}
 .typeset{padding:10px;border:1px dashed #cfd4e3;border-radius:8px;background:#fff}
 .warn{margin:0;font-size:12px;line-height:1.6;color:#9a5b00;background:#fdf6ec;border-radius:6px;padding:6px 10px}
 .focus-row{display:flex;gap:12px;align-items:flex-start}
-.focus-empty{flex:none;width:96px;height:128px;border-radius:6px;border:1px dashed #cfd4e3;background:#f1f2f5;display:grid;place-items:center;font-size:11px;line-height:1.5;color:#8a93a3;text-align:center}
 .focus-controls{display:grid;gap:6px;min-width:0;flex:1;align-content:start}
 .link{border:0;background:none;padding:0;color:#5044b7;font:inherit;font-size:12px;cursor:pointer;text-align:left}
 .link:not(:disabled):hover{text-decoration:underline}.link:disabled{opacity:.5;cursor:default}

@@ -3,34 +3,41 @@
 // 主要交互：按查看者权限（可编辑/可审核/可发布）动态渲染操作按钮，操作后刷新详情并通知父组件更新列表。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { categoryNames, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
-import type { Action, Category, Detail, Draft, Version } from '../../shared/api/knowledge'
+import { categoryLabel, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
+import type { Action, Detail, Draft, Version } from '../../shared/api/knowledge'
 
-const props = defineProps<{ articleId?: string }>()
+const props = defineProps<{ articleId?: string; categories: string[] }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const open = ref(true)
 const busy = ref(false)
 const error = ref('')
 const detail = ref<Detail>()
 const id = ref(props.articleId)
-const category = ref<Category>('general')
+const category = ref('通用')
 const draft = reactive({ title: '', channel: '', body: '' })
 const note = ref('')
 const requestId = crypto.randomUUID()
 const latest = computed(() => detail.value?.versions[0])
 const live = computed(() => detail.value?.versions.find(v => v.version === detail.value?.article.publishedVersion))
-const editable = computed(() => !id.value || (latest.value?.status === 'DRAFT' && latest.value.authorId === detail.value?.viewer.userId))
+const administrator = computed(() => !!detail.value && detail.value.viewer.userId === import.meta.env.VITE_ADMIN_USER_ID)
+const editable = computed(() => !id.value || (latest.value?.status === 'DRAFT' && (administrator.value || latest.value.authorId === detail.value?.viewer.userId)))
 const canReview = computed(() => detail.value?.viewer.canReview && latest.value?.status === 'PENDING' &&
-  latest.value.authorId !== detail.value.viewer.userId)
+  (administrator.value || latest.value.authorId !== detail.value.viewer.userId))
 const canRevise = computed(() => latest.value && ['PUBLISHED', 'RETIRED', 'REJECTED'].includes(latest.value.status))
 const changed = computed(() => draft.title !== latest.value?.title || draft.body !== latest.value?.body ||
   draft.channel !== (latest.value?.channel ?? ''))
-const valid = computed(() => !!draft.title.trim() && !!draft.body.trim())
+const valid = computed(() => !!category.value.trim() && !!draft.title.trim() && !!draft.body.trim())
+
+function suggestCategories(query: string, done: (items: { value: string }[]) => void) {
+  const names = props.categories.map(categoryLabel)
+  const matches = names.includes(query) ? names : names.filter(name => name.includes(query.trim()))
+  done(matches.map(value => ({ value })))
+}
 
 function display(data: Detail) {
   detail.value = data
   id.value = data.article.id
-  category.value = data.article.category
+  category.value = categoryLabel(data.article.category)
   const current = data.versions[0]
   Object.assign(draft, { title: current.title, channel: current.channel ?? '', body: current.body })
   note.value = ''
@@ -56,7 +63,7 @@ function save() {
   const key = id.value
   const version = latest.value
   if (key && version) void run(() => knowledgeApi.edit(key, version, payload), '草稿已保存')
-  else void run(() => knowledgeApi.create(requestId, category.value, payload), '草稿已创建')
+  else void run(() => knowledgeApi.create(requestId, props.categories.find(key => categoryLabel(key) === category.value.trim()) ?? category.value.trim(), payload), '草稿已创建')
 }
 function revise() {
   const article = detail.value?.article
@@ -78,12 +85,12 @@ onMounted(reload)
     <p v-if="id && !detail && busy">正在读取版本…</p>
     <template v-if="!id || detail">
       <div v-if="detail && latest" class="summary">
-        <span>{{ categoryNames[detail.article.category] }} · 当前修订 v{{ latest.version }} · {{ statusNames[latest.status] }}</span>
+        <span>{{ categoryLabel(detail.article.category) }} · 当前修订 v{{ latest.version }} · {{ statusNames[latest.status] }}</span>
         <strong>{{ live ? '线上 v' + live.version : '未上线' }}</strong>
       </div>
       <el-form v-if="editable" label-position="top" @submit.prevent="save">
-        <el-form-item v-if="!id" label="商品类别"><el-select v-model="category">
-          <el-option v-for="(label, key) in categoryNames" :key="key" :label="label" :value="key" /></el-select></el-form-item>
+        <el-form-item v-if="!id" label="商品类别"><el-autocomplete v-model="category" :maxlength="16" placeholder="选择或输入商品类别"
+          :fetch-suggestions="suggestCategories" /></el-form-item>
         <el-form-item label="标题" required><el-input v-model="draft.title" maxlength="120" /></el-form-item>
         <el-form-item label="适用渠道"><el-input v-model="draft.channel" maxlength="40" placeholder="留空适用此类别的所有渠道" /></el-form-item>
         <el-form-item label="编辑指引" required><el-input v-model="draft.body" type="textarea" :rows="7"

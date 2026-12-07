@@ -95,35 +95,25 @@ def reference_url(encoded: str) -> str:
     return jpeg_url(reference_photo(encoded))
 
 
-def focus_crop(photo: Image.Image, box: list[int], aspect: float) -> Image.Image:
-    """The part of `photo` inside `box` (thousandths of its width and height), with a little room around it so the
-    model sees where the part sits, widened to the canvas `aspect` so it is framed as the shot will be."""
+def focus_crop(photo: Image.Image, box: list[int]) -> Image.Image:
+    """Crop the selected rectangle in source coordinates, preserving its proportions."""
     width, height = photo.size
-    cx, cy = (box[0] + box[2]) * width / 2000, (box[1] + box[3]) * height / 2000
-    cw, ch = (box[2] - box[0]) * width / 1000 * 1.24, (box[3] - box[1]) * height / 1000 * 1.24
-    if cw / ch < aspect:
-        cw = ch * aspect
-    else:
-        ch = cw / aspect
-    cw, ch = min(cw, width), min(ch, height)
-    if cw / ch < aspect:
-        ch = cw / aspect
-    elif cw / ch > aspect:
-        cw = ch * aspect
-    left = min(max(cx - cw / 2, 0), width - cw)
-    top = min(max(cy - ch / 2, 0), height - ch)
-    part = photo.crop((round(left), round(top), round(left + cw), round(top + ch)))
+    left = min(width - 1, round(box[0] * width / 1000))
+    top = min(height - 1, round(box[1] * height / 1000))
+    right = max(left + 1, round(box[2] * width / 1000))
+    bottom = max(top + 1, round(box[3] * height / 1000))
+    part = photo.crop((left, top, right, bottom))
     # A small part of a small photo has few pixels; the model works better from a larger copy of it.
     if min(part.size) < MIN_CROP_SIDE:
-        grow = MIN_CROP_SIDE / min(part.size)
+        grow = min(MIN_CROP_SIDE / min(part.size), CROP_SIDE / max(part.size))
         part = part.resize((round(part.width * grow), round(part.height * grow)), Image.Resampling.LANCZOS)
     return part
 
 
-def model_input(encoded: str, role: str, focus: Focus | None, aspect: float) -> str:
+def model_input(encoded: str, role: str, focus: Focus | None) -> str:
     """The photo the image model edits: the framed part for a close-up module, otherwise the whole photo."""
     if focus and role in bailian_images.CLOSEUP_ROLES:
-        return jpeg_url(focus_crop(_shrink(decode_image(_decode(encoded)), CROP_SIDE), focus.box, aspect))
+        return jpeg_url(focus_crop(_shrink(decode_image(_decode(encoded)), CROP_SIDE), focus.box))
     return reference_url(encoded)
 
 
@@ -151,7 +141,7 @@ def prepare(state: ImageState):
     request = state["request"]
     lines = [line.strip() for line in request.text.splitlines() if line.strip()]
     poster = layout(request.role, request.title, lines)
-    return {"reference_url": model_input(request.reference, request.role, request.focus, poster.width / poster.height),
+    return {"reference_url": model_input(request.reference, request.role, request.focus),
             "poster": poster}
 
 

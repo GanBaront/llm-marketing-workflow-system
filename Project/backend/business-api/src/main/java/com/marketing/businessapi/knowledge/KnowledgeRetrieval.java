@@ -42,6 +42,13 @@ public class KnowledgeRetrieval {
     }
 
     public List<PublishedKnowledge> select(String productId, String label, List<String> channels) {
+        String exact = label == null ? "" : label.strip();
+        var documents = selectCategory(productId, exact, channels);
+        String fallback = category(label);
+        return documents.isEmpty() && !fallback.equals(exact) ? selectCategory(productId, fallback, channels) : documents;
+    }
+
+    private List<PublishedKnowledge> selectCategory(String productId, String category, List<String> channels) {
         return jdbc.query("""
                 SELECT a.article_id,a.category,v.version_no,v.title,v.channel,v.body
                 FROM knowledge_articles a JOIN knowledge_versions v
@@ -50,7 +57,7 @@ public class KnowledgeRetrieval {
                 WHERE a.category=:category AND v.status='PUBLISHED' AND (a.is_demo=0 OR p.is_demo=1)
                   AND (v.channel IS NULL OR BINARY v.channel IN (:channels))
                 ORDER BY (v.channel IS NULL),v.published_at DESC,a.article_id LIMIT 6
-                """, Map.of("category", category(label), "productId", productId,
+                """, Map.of("category", category, "productId", productId,
                         "channels", channels.isEmpty() ? List.of("") : channels),
                 (r, n) -> new PublishedKnowledge(r.getString("article_id"), r.getString("category"),
                         r.getInt("version_no"), r.getString("title"), r.getString("channel"), r.getString("body")));

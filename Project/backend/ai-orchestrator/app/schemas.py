@@ -44,7 +44,7 @@ class KnowledgeReference(BaseModel):
 
     article_id: str = Field(min_length=1, max_length=64)
     version: int = Field(ge=1)
-    category: Literal["fresh", "digital", "general"]
+    category: str = Field(min_length=1, max_length=16)
     title: str = Field(min_length=1, max_length=120)
     channel: str | None = Field(default=None, max_length=40)
 

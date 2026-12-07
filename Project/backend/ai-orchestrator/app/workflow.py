@@ -93,7 +93,8 @@ def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_
     def prepare(_state):
         try:
             context = prepare_context(request, template)
-            include_knowledge(context, request.published_knowledge, template.key,
+            include_knowledge(context, request.published_knowledge,
+                              {template.key, (request.product.category or "").strip().casefold()},
                               context["target_platforms"])
             return {"category": template.key, "context": context}
         except ValueError as error:

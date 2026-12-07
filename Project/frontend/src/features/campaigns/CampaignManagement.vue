@@ -2,27 +2,21 @@
 // 组件职责：营销活动管理页，以表格分页展示活动列表，支持按关键词、商品、状态筛选，并承载新建/编辑弹窗与活动详情抽屉。
 // 主要交互：筛选与分页、打开编辑器对话框保存活动、查看详情抽屉、从活动跳转生成工作台发起文案创作。
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowUpRight, CalendarDays, Plus } from 'lucide-vue-next'
-import CampaignEditorDialog from './CampaignEditorDialog.vue'
-import { campaignApi, type Campaign, type CampaignInput, type CampaignStatus } from '../../shared/api/campaigns'
+import { CalendarDays } from 'lucide-vue-next'
+import { campaignApi, type Campaign, type CampaignStatus } from '../../shared/api/campaigns'
 import { catalogApi, type Product } from '../../shared/api/catalog'
 
-const router = useRouter()
 const items = ref<Campaign[]>([])
 const products = ref<Product[]>([])
 const loading = ref(false)
-const saving = ref(false)
 const keyword = ref('')
 const productId = ref('')
 const status = ref('ALL')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
-const editorVisible = ref(false)
 const detailVisible = ref(false)
-const editingCampaign = ref<Campaign | null>(null)
 const selectedCampaign = ref<Campaign | null>(null)
 
 const statusLabels: Record<CampaignStatus, string> = {
@@ -53,29 +47,9 @@ async function loadProducts() {
 }
 
 function search() { page.value = 1; void load() }
-function openCreate() { editingCampaign.value = null; editorVisible.value = true }
-function openEdit(campaign: Campaign) { editingCampaign.value = campaign; editorVisible.value = true }
 async function openDetail(campaign: Campaign) {
   try { selectedCampaign.value = await campaignApi.get(campaign.id); detailVisible.value = true }
   catch { ElMessage.error('活动详情加载失败') }
-}
-
-async function save(payload: CampaignInput) {
-  saving.value = true
-  try {
-    await campaignApi.save(editingCampaign.value?.id ?? null, payload)
-    editorVisible.value = false
-    ElMessage.success(editingCampaign.value ? '活动资料已更新' : '营销活动已创建')
-    await load()
-  } catch { ElMessage.error('保存活动失败，请检查资料并重试') }
-  finally { saving.value = false }
-}
-
-function startGeneration(campaign: Campaign) {
-  if (campaign.status === 'COMPLETED' || campaign.status === 'ARCHIVED') {
-    return ElMessage.warning('已完成或归档的活动不能发起新文案任务')
-  }
-  void router.push({ name: 'generation', query: { campaignId: campaign.id } })
 }
 
 onMounted(() => { void Promise.all([load(), loadProducts()]) })
@@ -84,8 +58,7 @@ onMounted(() => { void Promise.all([load(), loadProducts()]) })
 <template>
   <div class="campaign-page">
     <header class="page-heading">
-      <div><span class="eyebrow">活动策划</span><h1>营销活动</h1><p>围绕商品设置目标、客群和渠道，从活动直接生成宣传文案。</p></div>
-      <el-button type="primary" @click="openCreate"><Plus :size="16" />创建活动</el-button>
+      <div><span class="eyebrow">活动策划</span><h1>营销活动</h1><p>查看历史活动的商品、渠道和创作要求。</p></div>
     </header>
 
     <section class="filter-bar">
@@ -96,25 +69,23 @@ onMounted(() => { void Promise.all([load(), loadProducts()]) })
     </section>
 
     <section class="table-card" v-loading="loading">
-      <el-table :data="items" row-key="id" empty-text="还没有营销活动，可以创建第一个活动。">
+      <el-table :data="items" row-key="id" empty-text="暂无历史营销活动。">
         <el-table-column label="活动名称" min-width="220"><template #default="scope"><button class="campaign-link" @click="openDetail(scope.row)">{{ scope.row.name }}</button><small>{{ scope.row.id }}</small></template></el-table-column>
         <el-table-column label="关联商品" min-width="190"><template #default="scope"><span>{{ scope.row.productName }}</span><el-tag v-if="scope.row.productDemo" size="small" type="warning" effect="plain">演示</el-tag></template></el-table-column>
         <el-table-column prop="objective" label="营销目标" min-width="220" show-overflow-tooltip />
         <el-table-column label="渠道" min-width="180"><template #default="scope"><div class="channel-tags"><el-tag v-for="channel in scope.row.channels.slice(0, 2)" :key="channel" size="small" effect="plain">{{ channel }}</el-tag><span v-if="scope.row.channels.length > 2">+{{ scope.row.channels.length - 2 }}</span></div></template></el-table-column>
         <el-table-column label="状态" width="105"><template #default="scope"><el-tag :type="statusTag(scope.row.status)" effect="light">{{ statusLabel(scope.row.status) }}</el-tag></template></el-table-column>
         <el-table-column label="活动时间" min-width="190"><template #default="scope"><span class="date-cell"><CalendarDays :size="14" />{{ scope.row.startAt ? formatDate(scope.row.startAt) : '未设置' }}</span></template></el-table-column>
-        <el-table-column label="操作" width="205" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">详情</el-button><el-button link type="primary" @click="openEdit(scope.row)">编辑</el-button><el-button link type="primary" :disabled="scope.row.status === 'COMPLETED' || scope.row.status === 'ARCHIVED'" @click="startGeneration(scope.row)">开始创作<ArrowUpRight :size="13" /></el-button></template></el-table-column>
+        <el-table-column label="操作" width="205" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">详情</el-button></template></el-table-column>
       </el-table>
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="load" /></div>
     </section>
 
-    <CampaignEditorDialog v-model="editorVisible" :campaign="editingCampaign" :products="products" :saving="saving" @save="save" />
 
     <el-drawer v-model="detailVisible" title="活动详情" size="560px">
       <div v-if="selectedCampaign" class="detail-panel">
         <div class="detail-title"><h2>{{ selectedCampaign.name }}</h2><el-tag :type="statusTag(selectedCampaign.status)">{{ statusLabels[selectedCampaign.status] }}</el-tag></div>
         <div class="detail-grid"><small>关联商品</small><span>{{ selectedCampaign.productName }}<el-tag v-if="selectedCampaign.productDemo" size="small" type="warning" effect="plain">演示</el-tag></span><small>营销目标</small><span>{{ selectedCampaign.objective }}</span><small>目标客群</small><span>{{ selectedCampaign.targetAudience }}</span><small>营销渠道</small><span>{{ selectedCampaign.channels.join('、') }}</span><small>活动主题</small><span>{{ selectedCampaign.theme }}</span><small>文案风格</small><span>{{ selectedCampaign.copyTone }}</span><small>额外要求</small><span>{{ selectedCampaign.requirements || '无' }}</span><small>活动时间</small><span>{{ formatDate(selectedCampaign.startAt) }} 至 {{ formatDate(selectedCampaign.endAt) }}</span></div>
-        <div v-if="selectedCampaign.status !== 'COMPLETED' && selectedCampaign.status !== 'ARCHIVED'" class="detail-actions"><el-button @click="detailVisible = false; openEdit(selectedCampaign!)">编辑活动</el-button><el-button type="primary" @click="startGeneration(selectedCampaign!)">从此活动生成文案</el-button></div>
       </div>
     </el-drawer>
   </div>

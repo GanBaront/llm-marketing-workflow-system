@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProjectArchive from "../workflows/ProjectArchive.vue"
 // 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、活动、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
 // 主要交互：按关键词/商品/状态筛选，列表中有活跃任务时每 5 秒静默刷新，详情抽屉对处理中任务每 3 秒轮询，支持复制文案和通过 URL 参数 taskId 直达详情。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -136,6 +137,7 @@ onMounted(() => {
   if (typeof route.query.taskId === 'string') void openDetail({taskId: route.query.taskId})
 })
 onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
+const projectFiltered=ref(false)
 </script>
 
 <template>
@@ -144,8 +146,9 @@ onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
       <div><span class="eyebrow">执行记录</span><h1>任务中心</h1><p>查看生成任务进度、失败原因和已保存的文案与图片。</p></div>
       <el-button :loading="loading" @click="load"><RefreshCw :size="15" />刷新</el-button>
     </header>
+<ProjectArchive mode="tasks" @filter="projectFiltered=$event"/>
 
-    <section class="filter-bar">
+    <template v-if="!projectFiltered"><section class="filter-bar">
       <el-input v-model="keyword" clearable placeholder="搜索任务编号或商品名称" @keyup.enter="search" />
       <el-select v-model="productId" clearable filterable placeholder="全部商品" :loading="productLoading" @change="search"><el-option v-for="product in products" :key="product.id" :label="product.name" :value="product.id" /></el-select>
       <el-select v-model="status" @change="search"><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
@@ -168,6 +171,7 @@ onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="load" /></div>
     </section>
 
+    </template>
     <el-drawer v-model="detailVisible" :title="`任务详情 · ${selectedTaskId}`" size="min(620px, 100vw)" @closed="closeDetail">
       <div v-loading="detailLoading" class="detail-content">
         <div v-if="detailError" class="detail-error"><span>{{ detailError }}</span><el-button link type="primary" @click="loadDetail()">重试</el-button></div>

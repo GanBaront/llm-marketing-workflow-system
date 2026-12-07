@@ -31,13 +31,13 @@ public class MaterialsController {
     public record Update(String name,String tags,String productId,String campaignId,String status) {}
     @GetMapping public Page list(@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="ALL") String status,@RequestParam(defaultValue="") String productId,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int pageSize) {
         if(page<1||pageSize<1||pageSize>100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"分页参数无效");
-        String filter=" WHERE (?='' OR a.name LIKE CONCAT('%',?,'%')) AND (?='ALL' OR a.status=?) AND (?='' OR a.product_id=?)";
+        String filter=" WHERE a.status NOT IN ('WORKFLOW_INPUT','WORKFLOW_PREVIEW') AND (?='' OR a.name LIKE CONCAT('%',?,'%')) AND (?='ALL' OR a.status=?) AND (?='' OR a.product_id=?)";
         Long total=jdbc.queryForObject("SELECT COUNT(*) FROM marketing_assets a"+filter,Long.class,keyword,keyword,status,status,productId,productId);
         var items=jdbc.query("SELECT asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') created_at FROM marketing_assets a"+filter+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->new Asset(rs.getString("asset_id"),rs.getString("name"),rs.getString("media_type"),rs.getString("mime_type"),"/api/v1/materials/"+rs.getString("asset_id")+"/file",rs.getLong("file_size"),rs.getString("tags"),rs.getString("product_id"),rs.getString("campaign_id"),rs.getString("status"),rs.getString("created_at")),keyword,keyword,status,status,productId,productId,pageSize,(page-1)*pageSize);
         return new Page(items,page,pageSize,total==null?0:total);
     }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
-    public Asset upload(@RequestParam MultipartFile file,@RequestParam String name,@RequestParam(defaultValue="[]") String tags,@RequestParam(required=false) String productId,@RequestParam(required=false) String campaignId) {
+    public Asset upload(@RequestParam MultipartFile file,@RequestParam String name,@RequestParam(defaultValue="[]") String tags,@RequestParam(required=false) String productId,@RequestParam(required=false) String campaignId,@RequestParam(defaultValue="false") boolean workflowInput) {
         if(file.isEmpty()||file.getSize()>10*1024*1024) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文件不能为空且不能超过 10 MB");
         if(name==null||name.isBlank()||name.length()>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"素材名称不能为空且不能超过 200 字");
         String mime=file.getContentType(); if(!ALLOWED.contains(mime)||!validImageSignature(file,mime)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文件内容与支持的图片格式不匹配");
@@ -45,7 +45,7 @@ public class MaterialsController {
         String id="ast_"+UUID.randomUUID().toString().replace("-","").substring(0,16); String ext=switch(mime){case "image/jpeg"->"jpg";case "image/png"->"png";case "image/webp"->"webp";default->"gif";};
         try { Files.createDirectories(root); Path target=root.resolve(id+"."+ext).normalize(); if(!target.startsWith(root)) throw new SecurityException(); file.transferTo(target); }
         catch(Exception e){ throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件保存失败"); }
-        try { jdbc.update("INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id) VALUES(?,?,?,?,?,?,?,?,?)",id,name.trim(),"IMAGE",mime,id+"."+ext,file.getSize(),tags,productId,campaignId); }
+        try { jdbc.update("INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status) VALUES(?,?,?,?,?,?,?,?,?,?)",id,name.trim(),"IMAGE",mime,id+"."+ext,file.getSize(),tags,productId,campaignId,workflowInput?"WORKFLOW_INPUT":"ACTIVE"); }
         catch(RuntimeException e) { try { Files.deleteIfExists(root.resolve(id+"."+ext)); } catch(Exception ignored) { } throw e; }
         return jdbc.queryForObject("SELECT asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') created_at FROM marketing_assets WHERE asset_id=?",(rs,n)->new Asset(id,rs.getString("name"),"IMAGE",mime,"/api/v1/materials/"+id+"/file",file.getSize(),tags,productId,campaignId,rs.getString("status"),rs.getString("created_at")),id);
     }

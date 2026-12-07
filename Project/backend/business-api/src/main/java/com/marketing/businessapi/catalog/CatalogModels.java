@@ -32,7 +32,8 @@ public final class CatalogModels {
             @Size(max = 120) String category,
             @Size(max = 1000) String imageUrl,
             @Pattern(regexp = "ACTIVE|INACTIVE") String status,
-            Boolean demo) {}
+            Boolean demo,
+            @Pattern(regexp = "ast_[a-f0-9]{16}") String removeImageAssetId) {}
 
     public record ManagedProduct(String id, String name, String brandId, String brandName,
             String category, String imageUrl, String status, boolean demo,

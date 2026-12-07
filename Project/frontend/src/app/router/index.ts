@@ -22,6 +22,8 @@ const router = createRouter({
       component: () => import('../../features/generation/GenerationWorkbench.vue'),
       meta: { title: '宣传文案', section: 'AI 内容生成' },
     },
+    { path: '/workflows', component: () => import('../../features/workflows/ProjectList.vue'), meta: { title: '创作工作流', section: '工作空间' } },
+    { path: '/workflows/:id', component: () => import('../../features/workflows/ProjectBoard.vue'), meta: { title: '项目画布', section: '工作空间' } },
     ...studioTools.filter(tool => tool.key !== 'copy').map(tool => ({
       path: toolPath(tool), component: tool.key === 'cutout'
         ? () => import('../../features/studio/CutoutWorkbench.vue')

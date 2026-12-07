@@ -26,13 +26,13 @@ public class KnowledgeCatalog {
 
     public KnowledgeCatalog(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public Page list(Viewer viewer, Category category, Status status, String keyword, int page, int pageSize) {
+    public Page list(Viewer viewer, String category, Status status, String keyword, int page, int pageSize) {
         if (page < 1 || pageSize < 1 || pageSize > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
         }
         StringBuilder filter = new StringBuilder(HEAD + " WHERE 1=1");
         List<Object> args = new ArrayList<>();
-        if (category != null) { filter.append(" AND a.category=?"); args.add(category.name()); }
+        if (category != null) { filter.append(" AND a.category=?"); args.add(category); }
         if (status != null) { filter.append(" AND v.status=?"); args.add(status.name()); }
         if (keyword != null && !keyword.isBlank()) {
             filter.append(" AND LOCATE(?,v.title)>0");
@@ -43,7 +43,8 @@ public class KnowledgeCatalog {
         args.add((long) (page - 1) * pageSize);
         var items = jdbc.query(SUMMARY + filter + " ORDER BY a.updated_at DESC,a.article_id LIMIT ? OFFSET ?",
                 this::summary, args.toArray());
-        return new Page(items, page, pageSize, total, viewer);
+        return new Page(items, page, pageSize, total, viewer,
+                jdbc.queryForList("SELECT DISTINCT category FROM knowledge_articles ORDER BY category", String.class));
     }
 
     public Detail detail(String id, Viewer viewer) {
@@ -60,12 +61,12 @@ public class KnowledgeCatalog {
         return new Detail(articles.getFirst(), versions, viewer);
     }
 
-    record Head(int latest, Integer published, String creator, Category category) {}
+    record Head(int latest, Integer published, String creator, String category) {}
 
     Head lock(String id) {
         var rows = jdbc.query("SELECT * FROM knowledge_articles WHERE article_id=? FOR UPDATE",
                 (row, n) -> new Head(row.getInt("latest_version"), row.getObject("published_version", Integer.class),
-                        row.getString("created_by"), Category.valueOf(row.getString("category"))), id);
+                        row.getString("created_by"), row.getString("category")), id);
         if (rows.isEmpty()) throw missing();
         return rows.getFirst();
     }
@@ -73,7 +74,7 @@ public class KnowledgeCatalog {
     static ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "资料或版本不存在"); }
 
     private Summary summary(ResultSet r, int n) throws SQLException {
-        return new Summary(r.getString("article_id"), Category.valueOf(r.getString("category")), r.getBoolean("is_demo"),
+        return new Summary(r.getString("article_id"), r.getString("category"), r.getBoolean("is_demo"),
                 r.getString("title"), Status.valueOf(r.getString("status")), r.getInt("latest_version"),
                 r.getObject("published_version", Integer.class), r.getObject("updated_at", LocalDateTime.class));
     }

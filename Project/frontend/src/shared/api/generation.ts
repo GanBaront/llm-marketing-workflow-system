@@ -175,8 +175,8 @@ export const generationApi = {
     const response = await http.get<ProductPage>('/v1/products', { params: { status: 'active', page, pageSize } })
     return response.data
   },
-  async createTask(payload: CreateGenerationTask) {
-    const response = await http.post<TaskCreated>('/v1/generation-tasks', payload)
+  async createTask(payload: CreateGenerationTask, workflowProject?: string) {
+    const response = await http.post<TaskCreated>('/v1/generation-tasks', payload, {params:{workflowProject}})
     return response.data
   },
   async getTask(taskId: string) {
