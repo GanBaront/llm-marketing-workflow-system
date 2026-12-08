@@ -1,4 +1,3 @@
-import type { Category } from '../../shared/api/knowledge'
 
 export const labels = {
   image: '原始图片', text: '提示词', category: '品类指引', cutout: '智能抠图',
@@ -13,7 +12,7 @@ export interface Run {
 }
 export interface Step {
   id: string; kind: Kind; x: number; y: number; parents: string[]; text: string
-  category: Category; image?: Result; inputs: Result[]; runs: Run[]
+  category: string; image?: Result; inputs: Result[]; runs: Run[]
 }
 export interface Board { nodes: Step[]; productId: string; archivedNodes?: Step[] }
 export function detachStep(board: Board, id: string) {
@@ -40,6 +39,18 @@ export function output(node: Step): Result[] {
   if(node.kind === 'image') return node.image ? [node.image] : []
   if(source(node.kind)) return node.text.trim() ? [{text:node.text}] : []
   return [...node.runs].reverse().find(r => r.status === 'SUCCEEDED')?.results ?? []
+}
+export function removeDisplayedImage(node: Step) {
+  const items = output(node)
+  const image = items[0]
+  if (!image?.url) return
+  if (node.kind === 'image') {
+    delete node.image
+    node.inputs = node.inputs.filter(item => image.assetId && item.assetId
+      ? item.assetId !== image.assetId : item.url !== image.url)
+  } else {
+    items.splice(0, 1)
+  }
 }
 export function dependencies(board: Board, target: Step): Step[] {
   const order: Step[] = [], visited = new Set<string>(), active = new Set<string>()

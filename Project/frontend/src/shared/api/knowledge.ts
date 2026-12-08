@@ -4,6 +4,9 @@ import { isAxiosError } from 'axios'
 import { http } from './http'
 
 export const categoryNames = { fresh: '生鲜', digital: '数码', general: '通用' } as const
+export function categoryOptions(categories: string[] = []) {
+  return [...new Set([...Object.keys(categoryNames), ...categories])]
+}
 export function categoryLabel(value: string) {
   return Object.hasOwn(categoryNames, value) ? categoryNames[value as Category] : value
 }

@@ -1,7 +1,7 @@
 import { generationApi, type GenerationTask } from '../../shared/api/generation'
 import { materialsApi } from '../../shared/api/materials'
 import { submitPhoto, submitReplicas } from '../../shared/api/toolTasks'
-import { categoryNames, knowledgeApi, type Category } from '../../shared/api/knowledge'
+import { categoryLabel, knowledgeApi, type Category } from '../../shared/api/knowledge'
 import { dependencies, labels, output, type Board, type Step, type Result } from './model'
 
 export function context(board: Board, node: Step) {
@@ -19,14 +19,15 @@ export function context(board: Board, node: Step) {
   node.parents.forEach(collectImage)
   const prompt = [...new Set([...dependencies(board,node).filter(n => n !== node)
     .flatMap(n => output(n).map(r => r.text)), node.text].filter(Boolean))].join('\n')
-  return {images, prompt, signature: JSON.stringify([board.productId, images, prompt])}
+  return {images, prompt, signature: JSON.stringify(node.kind === 'remix' && node.image?.url
+    ? [board.productId, images, prompt, node.image.url] : [board.productId, images, prompt])}
 }
 
-export async function guidance(category: Category) {
+export async function guidance(category: string) {
   const defaultText = {fresh:'保留生鲜商品真实色泽、纹理和形态，采用自然侧光。',digital:'突出数码产品的结构、接口和材质，规格以确认资料为准。',general:'清晰展示商品主体，卖点以确认资料为准。'}
   const page = await knowledgeApi.list({category,status:'PUBLISHED',page:1,pageSize:3})
   const records = await Promise.all(page.items.map(article => knowledgeApi.get(article.id)))
-  return [categoryNames[category]+'品类指引', defaultText[category], ...records.flatMap(r =>
+  return [categoryLabel(category)+'品类指引', Object.hasOwn(defaultText, category) ? defaultText[category as Category] : defaultText.general, ...records.flatMap(r =>
     r.versions.filter(v => v.status==='PUBLISHED').map(v => v.title+'（v'+v.version+'）\n'+v.body))].join('\n')
 }
 
@@ -63,8 +64,14 @@ export async function submit(board: Board, node: Step, projectId: string) {
       mode:'STYLE',kind:'MAIN',canvas:'AUTO'},projectId))[0]
   }
   if(node.kind === 'remix') {
-    if(!url || !images[1]?.url) throw new Error('请依次连接参考图和商品图')
-    return (await submitReplicas({references:[await jpeg(await photo(url))], products:[await jpeg(await photo(images[1].url))],
+    const reference = node.image?.url || url
+    const productImages = node.image?.url ? images : images.slice(1, 2)
+    if (!reference || (!node.image?.url && !productImages.length))
+      throw new Error('请在节点设置中上传参考图，或解析商品链接后选择参考图')
+    if (!productImages.length) throw new Error('请连接商品原图或上游图片结果')
+    if (productImages.length > 5) throw new Error('爆款复刻最多支持 5 张上游商品图')
+    const products = await Promise.all(productImages.map(image => photo(image.url!).then(jpeg)))
+    return (await submitReplicas({references:[await jpeg(await photo(reference))], products,
       requirements:prompt, mode:'STYLE',kind:'MAIN',canvas:'AUTO'},projectId))[0]
   }
   if(!board.productId) throw new Error('请先选择关联商品')

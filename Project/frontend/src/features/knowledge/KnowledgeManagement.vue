@@ -3,7 +3,7 @@
 // 主要交互：筛选与分页查询（带过期请求丢弃）、点击标题或新建按钮打开 KnowledgeDrawer 抽屉进行编辑与流转。
 import { onMounted, ref } from 'vue'
 import { isAxiosError } from 'axios'
-import { categoryLabel, categoryNames, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
+import { categoryLabel, categoryOptions, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
 import type { Article, Status, Viewer } from '../../shared/api/knowledge'
 import KnowledgeDrawer from './KnowledgeDrawer.vue'
 
@@ -11,7 +11,7 @@ const items = ref<Article[]>([])
 const viewer = ref<Viewer>()
 const keyword = ref('')
 const category = ref('')
-const categories = ref(Object.keys(categoryNames))
+const categories = ref(categoryOptions())
 const status = ref<Status | 'ALL'>('ALL')
 const page = ref(1)
 const pageSize = 20
@@ -29,7 +29,7 @@ async function load() {
     const data = await knowledgeApi.list({ keyword: keyword.value.trim() || undefined, category: category.value || undefined,
       status: status.value === 'ALL' ? undefined : status.value, page: page.value, pageSize })
     if (token !== sequence) return
-    categories.value = [...new Set([...Object.keys(categoryNames), ...data.categories])]
+    categories.value = categoryOptions(data.categories)
     items.value = data.items
     total.value = data.total
     viewer.value = data.viewer
