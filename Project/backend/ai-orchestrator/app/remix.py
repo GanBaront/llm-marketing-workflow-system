@@ -55,7 +55,7 @@ class RemixRequest(BaseModel):
     mode: Literal["STYLE", "FAITHFUL"] = "STYLE"
     kind: Literal["MAIN", "DETAIL"] = "MAIN"
     canvas: Literal["AUTO", "SQUARE", "PORTRAIT"] = "AUTO"
-    requirements: str = Field(default="", max_length=300)
+    requirements: str = Field(default="", max_length=1000)
 
 
 MODE_GUIDES = {
@@ -73,7 +73,7 @@ MODE_GUIDES = {
     ),
 }
 KIND_GUIDES = {
-    "MAIN": "这是一张电商主图：商品主体完整突出、画面干净醒目。",
+    "MAIN": "这是一张电商主图：商品主体清晰突出、画面干净醒目。",
     "DETAIL": "这是一张商品详情页里的画面，围绕参考图的版面主题展示我的商品。",
 }
 CANVAS_SIZES = {"SQUARE": "1328x1328", "PORTRAIT": "1104x1472"}
@@ -87,8 +87,12 @@ def remix_prompt(request: RemixRequest, product_count: int) -> str:
     return (
         f"图1是参考商品图，{shown}是我的商品实拍图。复刻程度——{mode_label}：{mode_guide}"
         f"{KIND_GUIDES[request.kind]}"
+        "沿用图1的景别、拍摄角度和裁切边界，保持被摄部位在画面中的位置和占比。"
+        "图1若是局部特写，仅展示我的商品的对应部位，例如鞋底纹路对应我这双鞋的鞋底纹路；"
+        "即使我的实拍图是全景，也只取对应局部，保留边缘裁切，不拉远镜头补全商品。"
+        "图1若展示全貌，则按图1的视角展示我的商品全貌。"
         f"{shown}是画面中唯一的商品来源，商品必须与实拍图完全一致："
-        "颜色、形状、数量、包装和已有标识都不得改变，不得增减商品。"
+        "可见部位的颜色、材质、形状、包装和已有标识都以我的实拍图为准，不得移植参考商品的纹理或标识。"
         + (f"统一复刻要求：{requirements}。" if requirements else "")
         + "真实摄影质感。"
     )

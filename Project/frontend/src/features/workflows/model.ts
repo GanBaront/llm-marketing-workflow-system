@@ -11,7 +11,7 @@ export interface Run {
   id: string; prompt: string; signature: string; saved?: boolean; status: string; error?: string; results: Result[]
 }
 export interface Step {
-  id: string; kind: Kind; x: number; y: number; parents: string[]; text: string
+  id: string; groupId?: string; kind: Kind; x: number; y: number; parents: string[]; text: string
   category: string; image?: Result; inputs: Result[]; runs: Run[]
 }
 export interface Board { nodes: Step[]; productId: string; archivedNodes?: Step[] }
@@ -19,6 +19,11 @@ export function detachStep(board: Board, id: string) {
   const index = board.nodes.findIndex(node => node.id === id)
   if (index < 0) return
   const [removed] = board.nodes.splice(index, 1)
+  if (removed.groupId) {
+    const remaining = board.nodes.filter(node => node.groupId === removed.groupId)
+    if (remaining.length === 1) delete remaining[0]!.groupId
+    delete removed.groupId
+  }
   if (removed.runs.length || removed.inputs.length) {
     (board.archivedNodes ??= []).push(removed)
   }

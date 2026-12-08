@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, nextTick, ref, shallowReactive, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { Undo2 } from 'lucide-vue-next'
 import { ElImageViewer, ElMessage } from 'element-plus'
 import RemixReference from './RemixReference.vue'
 import BoardCanvas from './BoardCanvas.vue'
@@ -269,10 +270,11 @@ async function execute(targets: Step[], includeDependencies: boolean) {
   } catch (e) { ElMessage.error(message(e)) }
 }
 </script>
-<template><section><router-link to="/workflows">← 我的项目</router-link><header><h1>{{project?.name||'项目画布'}}</h1><small>{{saving?'正在保存…':busy?'正在处理…':''}}</small></header>
+<template><section class="project-board"><router-link to="/workflows">← 我的项目</router-link><header><h1>{{project?.name||'项目画布'}}</h1>
+<div v-if="project" class="board-tools"><el-button :disabled="busy || !history.length" :icon="Undo2" title="撤销（Ctrl+Z）" @click="undo">撤销</el-button><el-button :disabled="exclusive || runningAll || !runnable.length || runnable.every(n=>active.has(n.id))" @click="runAll"><span class="play-icon" aria-hidden="true"></span>运行全部节点</el-button></div>
+<small>{{saving?'正在保存…':busy?'正在处理…':''}}</small></header>
 <el-alert v-if="error" :title="error" type="error" :closable="false"/>
 <div v-if="project" ref="workspace" class="workspace"><BoardCanvas :board="project.board" :selected="selected" :locked="busy" :movable="!exclusive" :active-ids="active" @select="selected=$event.id" @before-edit="remember" @remove-image="removeImage" @preview="previewMaterial" @upload="upload" @actions="showActions"/>
-<div class="board-tools"><el-button :disabled="busy || !history.length" title="返回上一步（Ctrl+Z）" @click="undo">返回上一步</el-button><el-button :disabled="exclusive || runningAll || !runnable.length || runnable.every(n=>active.has(n.id))" @click="runAll">运行全部节点</el-button></div>
 <div v-if="step && panel" class="node-panel" :class="{compact:panel==='menu'}" :style="panelStyle" @contextmenu.prevent>
 <header><strong>{{labels[step.kind]}}</strong><button aria-label="关闭节点菜单" @click="panel=undefined">×</button></header>
 <template v-if="panel==='menu'">
@@ -299,8 +301,11 @@ async function execute(targets: Step[], includeDependencies: boolean) {
 </section></template>
 <style scoped>
 .preview-text{max-height:65vh;overflow:auto;overflow-wrap:anywhere}
-header{display:flex;align-items:center;gap:8px}.workspace{position:relative;min-width:0}
-.board-tools{position:absolute;top:8px;left:10px;z-index:1}
+header{display:flex;align-items:center;gap:8px}.project-board{height:100%;display:flex;flex-direction:column}
+.project-board> a{align-self:flex-start}
+.workspace{position:relative;min-width:0;min-height:0;flex:1}
+:global(.main-content:has(> .project-board)){padding-bottom:0}
+.project-board>header{flex-wrap:wrap}.project-board h1{overflow-wrap:anywhere}.board-tools{display:flex;align-items:center}.board-tools button:enabled .play-icon{color:var(--el-color-primary)}.play-icon{width:0;height:0;margin-right:6px;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid currentColor}
 .node-panel{--panel-width:min(310px,100%);--panel-height:min(360px,100%);position:absolute;z-index:3;box-sizing:border-box;width:var(--panel-width);max-height:var(--panel-height);overflow:auto;padding:12px;background:#29292e;color:#eee;border:1px solid #505057;border-radius:10px;box-shadow:0 10px 32px #0006}
 .compact{--panel-width:min(184px,100%);--panel-height:min(260px,100%);padding:6px}
 .node-panel header{justify-content:space-between;font-size:13px;margin:2px 5px 6px;color:#cfccd7}.node-panel button{cursor:pointer}.node-panel>button,.node-panel header button{border:0;background:transparent;color:inherit;text-align:left}.node-panel>button{display:block;width:100%;padding:8px;border-radius:5px}.node-panel>button:hover,.node-panel>button:focus-visible{background:#404049}.node-panel>button.danger{color:#ffa4a4;border-top:1px solid #47464c}.node-panel button:disabled{opacity:.5}.node-panel label{display:block;margin:10px 0 5px;font-size:13px}.node-panel details{margin:10px 0}.node-panel img{width:100%}pre{white-space:pre-wrap;font:inherit}summary{cursor:pointer}.gallery{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gallery img{height:85px;object-fit:contain}.gallery button{overflow:hidden}

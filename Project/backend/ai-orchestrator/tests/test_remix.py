@@ -66,6 +66,15 @@ class RemixGenerateTests(unittest.TestCase):
             self.assertIn(expected, prompt)
         self.assertEqual(6, len(call.call_args.args[1]["image"]))
 
+    def test_reference_controls_framing_in_all_replica_modes(self):
+        for mode in ("STYLE", "FAITHFUL"):
+            for kind in ("MAIN", "DETAIL"):
+                with self.subTest(mode=mode, kind=kind):
+                    prompt = remix.remix_prompt(remix_request(mode=mode, kind=kind), 1)
+                    self.assertIn("图1的景别、拍摄角度和裁切边界", prompt)
+                    self.assertIn("我的商品的对应部位", prompt)
+                    self.assertNotIn("商品主体完整突出", prompt)
+
     def test_detail_kind_follows_the_reference_ratio_and_the_canvas_override_wins(self):
         with patch.object(bailian_images, "call_bailian", return_value={"data": [{"url": "https://oss.aliyuncs.com/a"}]}) as call, \
              patch.object(bailian_images, "fetch_result", return_value=self.result_bytes):
@@ -81,8 +90,9 @@ class RemixGenerateTests(unittest.TestCase):
             remix_request(products=[])
         with self.assertRaises(ValidationError):
             remix_request(products=[jpeg_base64(400, 400) for _ in range(6)])
+        self.assertEqual(remix_request(requirements="一" * 1000).requirements, "一" * 1000)
         with self.assertRaises(ValidationError):
-            remix_request(requirements="一" * 301)
+            remix_request(requirements="一" * 1001)
 
     def test_undecodable_reference_is_rejected(self):
         with self.assertRaises(ImageProblem) as raised:

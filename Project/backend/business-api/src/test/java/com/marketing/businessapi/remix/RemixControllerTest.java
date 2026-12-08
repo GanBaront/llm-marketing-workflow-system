@@ -63,7 +63,7 @@ class RemixControllerTest {
                 .thenReturn(new ReplicaPhoto(PHOTO, "qwen-image-3.0-pro", 1328, 1328));
         mockMvc.perform(post("/api/v1/remix/generate")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(generateBody("STYLE", "MAIN", "AUTO")))
+                        .content(generateBody("STYLE", "MAIN", "AUTO", "一".repeat(1000))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.jpeg").value(PHOTO))
                 .andExpect(jsonPath("$.model").value("qwen-image-3.0-pro"))
@@ -86,7 +86,7 @@ class RemixControllerTest {
         for (String body : new String[]{
                 generateBody("FAST", "MAIN", "AUTO", ""), generateBody("STYLE", "SHOT", "AUTO", ""),
                 generateBody("STYLE", "MAIN", "WIDE", ""),
-                generateBody("STYLE", "MAIN", "AUTO", "一".repeat(301))}) {
+                generateBody("STYLE", "MAIN", "AUTO", "一".repeat(1001))}) {
             mockMvc.perform(post("/api/v1/remix/generate")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))

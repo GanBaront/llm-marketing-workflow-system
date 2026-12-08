@@ -406,7 +406,7 @@ onBeforeUnmount(() => { mounted = false })
               v-model="requirements"
               type="textarea"
               :rows="3"
-              :maxlength="300"
+              :maxlength="1000"
               show-word-limit
               resize="none"
               :disabled="running"

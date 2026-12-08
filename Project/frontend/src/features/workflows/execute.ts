@@ -59,7 +59,7 @@ export async function submit(board: Board, node: Step, projectId: string) {
   if(node.kind === 'background' && url && !board.productId) {
     const subject = await jpeg(await photo(url))
     const requirements = '保留商品主体形态、颜色和细节，只替换背景。'+prompt
-    if(requirements.length>300) throw new Error('请将换背景要求精简至 280 字以内，或关联商品后使用场景图生成')
+    if(requirements.length>1000) throw new Error('换背景要求加上自动附加的主体保留说明，合计最多 1000 字，或关联商品后使用场景图生成')
     return (await submitReplicas({references:[subject],products:[subject],requirements,
       mode:'STYLE',kind:'MAIN',canvas:'AUTO'},projectId))[0]
   }
