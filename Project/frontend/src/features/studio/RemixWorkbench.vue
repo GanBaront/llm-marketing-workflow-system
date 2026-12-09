@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 import { cancelReplicas, submitReplicas, waitForTool } from '../../shared/api/toolTasks'
 import ProcessingPreview from "./ProcessingPreview.vue"
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -54,6 +55,8 @@ const runTotal = ref(0)
 const runDone = ref(0)
 const runItems = ref<ReplicaItem[]>([])
 const activeId = ref('')
+const libraryProduct = ref('')
+const recent = ref<string[]>([])
 const library = ref<ReplicaItem[]>([])
 const cancelRequested = ref(false)
 const batchIds = ref<string[]>([])
@@ -236,7 +239,7 @@ async function startRemix() {
       products: products.value.map(photo => photo.jpeg),
       mode: mode.value, kind: kind.value, canvas: canvas.value,
       requirements: requirements.value.trim() || undefined,
-    })
+    }, undefined, libraryProduct.value)
     batchIds.value = batch.map(task => task.taskId)
     for (const id of batchIds.value) {
       const task = await waitForTool(id, () => mounted)
@@ -250,6 +253,7 @@ async function startRemix() {
       }
       runItems.value.push(item)
       if (item.url) {
+        if (!libraryProduct.value) recent.value.unshift(item.url)
         library.value.unshift(item)
         activeId.value = id
       }
@@ -267,24 +271,6 @@ function downloadName(item: ReplicaItem) {
   const order = library.value.length - library.value.indexOf(item)
   return `爆款复刻-${order}.jpg`
 }
-
-function dayLabel(timestamp: number) {
-  const date = new Date(timestamp)
-  const now = new Date()
-  if (date.toDateString() === now.toDateString()) return '今天'
-  return `${date.getMonth() + 1}月${date.getDate()}日 周${'日一二三四五六'[date.getDay()]}`
-}
-
-const libraryGroups = computed(() => {
-  const groups: { label: string; items: ReplicaItem[] }[] = []
-  for (const item of library.value) {
-    const label = dayLabel(item.createdAt)
-    const group = groups.find(candidate => candidate.label === label)
-    if (group) group.items.push(item)
-    else groups.push({ label, items: [item] })
-  }
-  return groups
-})
 
 onBeforeUnmount(() => { mounted = false })
 </script>
@@ -449,7 +435,7 @@ onBeforeUnmount(() => { mounted = false })
             <el-progress :percentage="progressPercent" :show-text="false" />
           </div>
           <div v-else-if="activeItem" class="preview-stage">
-            <img :src="activeItem.url" alt="复刻结果">
+            <img :src="activeItem.url" alt="复刻结果" class="zoomable" title="双击预览大图" @dblclick="previewUrl = activeItem.url">
             <div class="result-bar">
               <span><ImageIcon :size="14" />{{ activeItem.description }}</span>
               <a :href="activeItem.url" :download="downloadName(activeItem)"><Download :size="14" />下载</a>
@@ -466,8 +452,9 @@ onBeforeUnmount(() => { mounted = false })
               type="button"
               class="strip-thumb"
               :class="{ active: item.id === activeId, failed: !!item.failed }"
-              :title="item.failed || '查看这张复刻结果'"
+              :title="item.failed || '单击选择，双击预览大图'"
               @click="!item.failed && (activeId = item.id)"
+              @dblclick="!item.failed && (previewUrl = item.url)"
             >
               <img v-if="!item.failed" :src="item.url" alt="复刻结果缩略图">
               <span v-else class="failed-mark"><X :size="14" /></span>
@@ -475,29 +462,7 @@ onBeforeUnmount(() => { mounted = false })
           </div>
         </section>
 
-        <section class="panel library-panel">
-          <div class="library-head">
-            <h2>资产库</h2>
-            <span v-if="library.length" class="library-count">{{ library.length }} 张</span>
-          </div>
-          <div v-if="!library.length" class="library-empty">本会话生成的复刻图会按日期保存在这里。</div>
-          <div v-for="group in libraryGroups" :key="group.label" class="library-group">
-            <div class="group-head"><strong>{{ group.label }}</strong></div>
-            <div class="library-grid">
-              <button
-                v-for="item in group.items"
-                :key="item.id"
-                type="button"
-                class="library-thumb"
-                :class="{ active: item.id === activeId }"
-                :aria-label="`查看 ${dayLabel(item.createdAt)} 的复刻结果`"
-                @click="activeId = item.id"
-              >
-                <img :src="item.url" alt="资产库复刻图">
-              </button>
-            </div>
-          </div>
-        </section>
+        <ProductAssetLibrary v-model="libraryProduct" :disabled="running" :recent="recent" :revision="library.length" />
       </div>
     </div>
     <ElImageViewer v-if="previewUrl" :url-list="[previewUrl]" teleported hide-on-click-modal @close="previewUrl = ''" />
@@ -537,7 +502,7 @@ onBeforeUnmount(() => { mounted = false })
 .parsed-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 300px; overflow: auto; padding: 2px; }
 .reference-card { position: relative; min-width: 0; max-width: 100%; }
 .upload-action { position: relative; width: 100%; display: grid; justify-items: center; gap: 5px; cursor: pointer; }
-.thumb, .product-thumb img { cursor: zoom-in; }
+.zoomable, .thumb, .product-thumb img { cursor: zoom-in; }
 .parsed-thumb { width: 100%; display: block; position: relative; aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; padding: 0; background: repeating-conic-gradient(#f0f1f5 0 25%, #fff 0 50%) 0/12px 12px; overflow: hidden; cursor: pointer; }
 .parsed-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .parsed-thumb.selected { border-color: #6558f5; }
@@ -603,6 +568,6 @@ onBeforeUnmount(() => { mounted = false })
 .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin-top: 8px; }
 .library-thumb { aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; padding: 0; overflow: hidden; background: repeating-conic-gradient(#f0f1f5 0 25%, #fff 0 50%) 0/12px 12px; cursor: pointer; }
 .library-thumb.active { border-color: #6558f5; }
-.library-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.strip-thumb img, .library-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media (max-width: 980px) { .columns { grid-template-columns: 1fr; } .parsed-grid { grid-template-columns: repeat(3, 1fr); } }
 </style>

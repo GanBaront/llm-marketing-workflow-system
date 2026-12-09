@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 // 组件职责：一键抠图工作台，上传商品照片后由 AI 生图模型把主体重绘到纯白背景出图——白底成图即"纯白底"输出，
 // AI 服务同时把它转换出透明背景 PNG；右侧用 ComparePreview 对比原图与效果。
 // 主要交互：点击/拖拽上传图片、选择透明背景或纯白底输出、开始抠图（约 1–2 分钟）、生成后可随时切换输出模式并按所选模式下载。
@@ -13,6 +14,8 @@ import ComparePreview from './ComparePreview.vue'
 type OutputMode = 'transparent' | 'white'
 
 const file = ref<File>()
+const libraryProduct = ref('')
+const recent = ref<string[]>([])
 const originalUrl = ref('')
 const transparentUrl = ref('')
 const whiteUrl = ref('')
@@ -93,10 +96,12 @@ async function extract() {
   status.value = 'AI 生图提取主体中，约需 1–2 分钟，请稍候…'
   try {
     const { image, mimeType } = await downscaled(file.value)
-    const queued = await submitPhoto('cutout', image, mimeType)
+    const queued = await submitPhoto('cutout', image, mimeType, undefined, libraryProduct.value)
     const task = await waitForTool(queued.taskId, () => mounted)
     if (!task) return
-    const [transparent, white] = outputUrls(task)
+    const urls = outputUrls(task)
+    if (!libraryProduct.value) recent.value.unshift(...urls)
+    const [transparent, white] = urls
     if (!transparent || !white) throw new Error('抠图结果不完整')
     transparentUrl.value = transparent
     whiteUrl.value = white
@@ -168,6 +173,7 @@ onBeforeUnmount(() => { mounted = false; clearFile() })
         </div>
       </section>
     </div>
+    <ProductAssetLibrary v-model="libraryProduct" :disabled="running" :recent="recent" :revision="transparentUrl" />
   </main>
 </template>
 <style scoped>

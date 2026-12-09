@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 // 组件职责：商品详情图生成工作台，左侧完成选择商品、关联原图/上传素材、勾选图片模块、AI 分析原图生成出图方案（画面要求、图中文字、特写局部、可用卖点），右侧预览方案或展示生成结果。
 // 主要交互：远程搜索商品、AI 分析自动填写方案并可手动编辑、提交生成任务后轮询进度，支持通过 URL 参数 taskId 恢复历史任务查看与补图重试。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -371,6 +372,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         </template>
       </section>
     </div>
+    <ProductAssetLibrary v-model="productId" :products="products" :disabled="active" :revision="task?.updatedAt" @selected="p => { if (!products.some(item => item.id === p.id)) products.push(p) }" />
   </main>
 </template>
 <style scoped>

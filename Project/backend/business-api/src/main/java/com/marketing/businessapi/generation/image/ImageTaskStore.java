@@ -204,11 +204,12 @@ public class ImageTaskStore {
         int changed = jdbc.update("UPDATE generation_tasks SET status='SUCCEEDED',progress=100,stage=? WHERE task_id=? AND status='PROCESSING'",
                 outputs.size() + " 张图片已保存", id);
         if (changed != 1) throw new IllegalStateException("任务状态已变更");
+        String productId = jdbc.queryForObject("SELECT product_id FROM generation_tasks WHERE task_id=?", String.class, id);
         int index = 0;
         for (ToolOutput output : outputs) {
             byte[] bytes = java.util.Base64.getDecoder().decode(output.base64());
             if (bytes.length == 0) throw new IllegalArgumentException("生成图片为空");
-            String asset = writeAsset(null, output.title(), bytes, output.png(), id.startsWith("wf_"));
+            String asset = writeAsset(productId, output.title(), bytes, output.png(), id.startsWith("wf_"));
             jdbc.update("""
                     INSERT INTO generation_candidates(candidate_id,task_id,sort_order,copy_title,copy_body,hashtags,image_url)
                     VALUES(?,?,?,?,?,JSON_ARRAY(),?)

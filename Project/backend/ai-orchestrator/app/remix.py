@@ -633,13 +633,14 @@ def _render_pass(pw, url: str, headed: bool, login_wait: bool = False) -> tuple[
     or verification wall, and whether the candidates come from the item's own matched data. With
     `login_wait` a popped-up window waits for the merchant's QR login before reloading the item page."""
     strict = pdd_gallery.is_pdd(url)
-    if headed and not desktop.visible_site(url):
+    allowed = desktop.pdd_mobile_site if strict else desktop.visible_site
+    if headed and not allowed(url):
         raise ImageProblem("LINK_NO_IMAGE", "该链接没有可用的桌面商品页。")
     context = _launch(pw, headed, anonymous=not desktop.visible_site(url))
     try:
         page = context.new_page()
-        if desktop.visible_site(url):
-            desktop.guard_window(context, page)
+        if allowed(url):
+            desktop.guard_window(context, page, allowed)
         api_responses: list = []
         page.on("response", lambda response: api_responses.append(response)
                 if _looks_api_response(response.url, response.headers.get("content-type") or "") else None)
@@ -744,11 +745,11 @@ def parse_product_link(url: str) -> list[dict]:
     try:
         page, final_url = _fetch_page(start_url)
     except ImageProblem:
-        if not desktop.visible_site(start_url):
+        if not (desktop.visible_site(start_url) or desktop.pdd_mobile_site(start_url)):
             raise
         page, final_url = "", start_url
     render_url = desktop.product_url(final_url)
-    if desktop.visible_site(start_url):
+    if desktop.visible_site(start_url) or desktop.pdd_mobile_site(start_url):
         render_url = start_url
     strict = pdd_gallery.is_pdd(url) or pdd_gallery.is_pdd(final_url)
     ids = _page_ids(url) or _page_ids(final_url)
@@ -756,7 +757,9 @@ def parse_product_link(url: str) -> list[dict]:
     walled = False
     dynamic = is_dynamic_host(public_host(final_url))
     if dynamic and not all(sources.values()):
-        for headed in ((False, True) if desktop.visible_site(render_url) and not strict else (False,)):
+        for headed in ((False, True) if desktop.visible_site(render_url) or desktop.pdd_mobile_site(render_url) else (False,)):
+            if headed and strict and not walled:
+                break
             try:
                 rendered, walled = _rendered_images(render_url, headed=headed)
             except ImageProblem:
@@ -775,7 +778,7 @@ def parse_product_link(url: str) -> list[dict]:
         if is_dynamic_host(public_host(final_url)):
             if strict:
                 if walled:
-                    raise ImageProblem("LINK_NO_IMAGE", "该拼多多链接需要移动端登录。桌面模式仅解析公开商品图片，请上传参考图。")
+                    raise ImageProblem("LINK_NO_IMAGE", "拼多多仍要求登录或验证。请重新解析，并在解析服务弹出的拼多多窗口内完成登录后返回商品页。")
                 raise ImageProblem("LINK_NO_IMAGE", "当前页面未返回该商品的图片，请确认在拼多多中仍能打开该商品详情。")
             if walled:
                 raise ImageProblem("LINK_NO_IMAGE",

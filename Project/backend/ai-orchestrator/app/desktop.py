@@ -35,7 +35,13 @@ def product_url(url):
     return url
 
 
-def guard_window(context, page):
+def pdd_mobile_site(url):
+    parts = urlsplit(url)
+    return (parts.scheme == "https" and parts.hostname == "mobile.yangkeduo.com"
+            and not parts.username and not parts.password and parts.port in (None, 443))
+
+
+def guard_window(context, page, allowed=visible_site):
     # Chromium pauses each Document request, including server-side redirects, before loading it.
     session = context.new_cdp_session(page)
     tree = session.send("Page.getFrameTree")
@@ -43,7 +49,7 @@ def guard_window(context, page):
 
     def check(event):
         args = {"requestId": event["requestId"]}
-        if event["frameId"] == main_frame and not visible_site(event["request"]["url"]):
+        if event["frameId"] == main_frame and not allowed(event["request"]["url"]):
             session.send("Fetch.failRequest", {**args, "errorReason": "BlockedByClient"})
         else:
             session.send("Fetch.continueRequest", args)

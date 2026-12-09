@@ -341,6 +341,17 @@ class LinkParseTests(unittest.TestCase):
         self.assertEqual(4, download.call_count)
         render.assert_called_once()
 
+    def test_pdd_login_wall_retries_original_goods_url_in_visible_window(self):
+        url = "https://mobile.yangkeduo.com/goods2.html?goods_id=123456"
+        empty = {"MAIN": [], "DETAIL": []}
+        main = {"MAIN": ["https://img.pddpic.com/main.jpg"], "DETAIL": []}
+        with patch.object(remix, "_fetch_page", return_value=("", "https://mobile.yangkeduo.com/login.html")), \
+             patch.object(remix, "_rendered_images", side_effect=[(empty, True), (main, False)]) as render, \
+             patch.object(remix, "_download_images", side_effect=[[{"jpeg": "sample"}], []]):
+            self.assertEqual("MAIN", remix.parse_product_link(url)[0]["kind"])
+        self.assertEqual([(url, False), (url, True)],
+                         [(c.args[0], c.kwargs["headed"]) for c in render.call_args_list])
+
     def test_pdd_never_downloads_unverified_images(self):
         url = "https://mobile.yangkeduo.com/goods2.html?goods_id=1034260565320"
         page = '<img src="https://img.pddpic.com/unrelated.jpg">'

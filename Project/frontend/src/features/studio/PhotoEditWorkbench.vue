@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { Image as ImageIcon, Sparkles } from 'lucide-vue-next'
@@ -42,6 +43,8 @@ const CONFIGS = {
 const config = computed(() => CONFIGS[props.kind])
 
 const file = ref<File>()
+const libraryProduct = ref('')
+const recent = ref<string[]>([])
 const originalUrl = ref('')
 const resultUrl = ref('')
 const erasing = ref(false)
@@ -108,9 +111,12 @@ async function erase() {
   eraseStatus.value = 'AI 生图处理中，约需 1–2 分钟，请稍候…'
   try {
     const { image, mimeType } = await downscaled(file.value)
-    const queued = await submitPhoto(props.kind, image, mimeType)
+    const queued = await submitPhoto(props.kind, image, mimeType, undefined, libraryProduct.value)
     const task = await waitForTool(queued.taskId, () => mounted)
-    if (task) resultUrl.value = outputUrls(task)[0]!
+    if (task) {
+      resultUrl.value = outputUrls(task)[0]!
+      if (!libraryProduct.value) recent.value.unshift(resultUrl.value)
+    }
   } catch (e) {
     fail(isAxiosError(e) && typeof e.response?.data?.message === 'string'
       ? e.response.data.message : 'AI 处理失败，请稍后重试。')
@@ -179,6 +185,7 @@ onBeforeUnmount(() => { mounted = false; clearFile() })
         </div>
       </section>
     </div>
+    <ProductAssetLibrary v-model="libraryProduct" :disabled="erasing" :recent="recent" :revision="resultUrl" />
   </main>
 </template>
 <style scoped>

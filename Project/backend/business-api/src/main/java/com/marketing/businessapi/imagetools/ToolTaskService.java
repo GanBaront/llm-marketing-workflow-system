@@ -34,8 +34,8 @@ class ToolTaskService {
         this.transactions = transactions;
     }
 
-    List<CreateTaskResponse> submit(List<Job> jobs, UUID project) {
-        var queued = transactions.execute(tx -> jobs.stream().map(job -> create(job.mode(), project)).toList());
+    List<CreateTaskResponse> submit(List<Job> jobs, UUID project, String productId) {
+        var queued = transactions.execute(tx -> jobs.stream().map(job -> create(job.mode(), project, productId)).toList());
         try {
             executor.execute(() -> {
                 for (int i = 0; i < jobs.size(); i++) run(queued.get(i).taskId(), jobs.get(i));
@@ -47,11 +47,11 @@ class ToolTaskService {
         return queued;
     }
 
-    private CreateTaskResponse create(String mode, UUID project) {
+    private CreateTaskResponse create(String mode, UUID project, String productId) {
         String id = com.marketing.businessapi.workflow.WorkflowPreview.taskId(project);
         var now = OffsetDateTime.now();
         tasks.save(new TaskResponse(id, TaskStatus.QUEUED, 0, "等待生成", null, null, now, now, null),
-                null, null, mode, "NONE", "AUTO", null);
+                productId, null, mode, "NONE", "AUTO", null);
         return new CreateTaskResponse(id, TaskStatus.QUEUED, now);
     }
 

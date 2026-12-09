@@ -15,18 +15,25 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/tool-tasks")
 public class ToolTaskController {
+    private final com.marketing.businessapi.workflow.ProjectController projects;
+    private final com.marketing.businessapi.generation.repository.ProductRepository products;
     private final ToolTaskService tasks;
     private final ImageToolsOrchestratorClient tools;
     private final RemixOrchestratorClient remix;
 
-    ToolTaskController(ToolTaskService tasks, ImageToolsOrchestratorClient tools, RemixOrchestratorClient remix) {
+    ToolTaskController(ToolTaskService tasks, ImageToolsOrchestratorClient tools, RemixOrchestratorClient remix,
+                       com.marketing.businessapi.workflow.ProjectController projects,
+                       com.marketing.businessapi.generation.repository.ProductRepository products) {
+        this.products = products;
+        this.projects = projects;
         this.tasks = tasks;
         this.tools = tools;
         this.remix = remix;
     }
 
     @PostMapping("/{tool:retouch|watermark|cutout}")
-    CreateTaskResponse generate(@PathVariable String tool, @RequestBody PhotoRequest request, @RequestParam(required=false) java.util.UUID workflowProject) {
+    CreateTaskResponse generate(@PathVariable String tool, @RequestBody PhotoRequest request, @RequestParam(required=false) java.util.UUID workflowProject,
+            @RequestParam(required=false) String productId, @RequestAttribute("authenticatedUserId") String owner) {
         String image = ImageToolsController.validImage(request.image(), request.mimeType());
         var job = new ToolTaskService.Job(tool.toUpperCase(java.util.Locale.ROOT), () -> {
             if (tool.equals("cutout")) {
@@ -38,13 +45,24 @@ public class ToolTaskController {
             var result = retouch ? tools.retouchProduct(image) : tools.eraseWatermarks(image);
             return List.of(new ToolOutput(retouch ? "产品精修" : "去除水印", result.jpeg(), false, result.model()));
         });
-        return tasks.submit(List.of(job), workflowProject).get(0);
+        return tasks.submit(List.of(job), workflowProject, productId(owner, workflowProject, productId)).get(0);
+    }
+
+    private String productId(String owner, java.util.UUID project, String selected) {
+        if (project == null) {
+            if (selected == null || selected.isBlank()) return null;
+            if (!products.existsActive(selected)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择启用的商品");
+            return selected;
+        }
+        String id = projects.get(owner, project.toString()).board().path("productId").asText("");
+        return id.isBlank() ? null : id;
     }
 
     record Batch(List<String> references, List<String> products, String mode, String kind, String canvas, String requirements) {}
 
     @PostMapping("/remix")
-    List<CreateTaskResponse> replicas(@RequestBody Batch batch, @RequestParam(required=false) java.util.UUID workflowProject) {
+    List<CreateTaskResponse> replicas(@RequestBody Batch batch, @RequestParam(required=false) java.util.UUID workflowProject,
+            @RequestParam(required=false) String productId, @RequestAttribute("authenticatedUserId") String owner) {
         int max = "MAIN".equals(batch.kind()) ? 5 : 12;
         if (batch.references() == null || batch.references().isEmpty() || batch.references().size() > max)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "参考图数量无效");
@@ -58,7 +76,7 @@ public class ToolTaskController {
                 return List.of(new ToolOutput(title, result.jpeg(), false, description));
             });
         }).toList();
-        return tasks.submit(jobs, workflowProject);
+        return tasks.submit(jobs, workflowProject, productId(owner, workflowProject, productId));
     }
 
     @PostMapping("/remix/cancel")

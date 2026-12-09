@@ -16,6 +16,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ToolTaskServiceTest {
+    @Test void savesWorkflowProductOnEveryTask() {
+        var tasks = mock(GenerationTaskRepository.class);
+        var service = new ToolTaskService(tasks, mock(ImageTaskStore.class), mock(ThreadPoolExecutor.class),
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
+        var job = new ToolTaskService.Job("REMIX", List::of);
+        service.submit(List.of(job, job), java.util.UUID.randomUUID(), "p1");
+        verify(tasks, times(2)).save(any(), eq("p1"), isNull(), eq("REMIX"), anyString(), anyString(), isNull());
+    }
+
     @Test void registersEntireBatchBeforeRenderingAndContinuesAfterFailureOrCancellation() {
         var tasks = mock(GenerationTaskRepository.class);
         var store = mock(ImageTaskStore.class);
@@ -27,7 +36,7 @@ class ToolTaskServiceTest {
         var batch = service.submit(List.of(
                 new ToolTaskService.Job("REMIX", () -> { throw new IllegalStateException(); }),
                 new ToolTaskService.Job("REMIX", () -> { throw new AssertionError("已取消的任务被执行"); }),
-                new ToolTaskService.Job("CUTOUT", () -> outputs)), null);
+                new ToolTaskService.Job("CUTOUT", () -> outputs)), null, null);
         assertEquals(3, batch.size());
         assertTrue(batch.stream().allMatch(task -> task.status() == TaskStatus.QUEUED));
         verify(tasks, times(3)).save(any(), isNull(), isNull(), anyString(), anyString(), anyString(), isNull());
