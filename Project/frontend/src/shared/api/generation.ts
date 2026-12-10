@@ -162,6 +162,12 @@ export interface GenerationTaskPage {
 }
 
 export const generationApi = {
+  async deletionPreview(id: string) {
+    return (await http.get<number>(`/v1/generation-tasks/${encodeURIComponent(id)}/deletion-preview`)).data
+  },
+  async deleteTask(id: string) {
+    await http.delete(`/v1/generation-tasks/${encodeURIComponent(id)}`)
+  },
   /** Sends the merchant's wording (e.g. "女士拖鞋") and the selected modules; the vision model expands it into an image prompt and one shot per module. */
   async analyzeImage(productId: string, referenceAssetId: string, description: string, roles: ImageRole[]) {
     const response = await http.post<ImageAnalysis>('/v1/product-images/analysis',

@@ -106,11 +106,12 @@ public class GenerationTaskRepository {
     }
 
     public void markProcessing(String taskId, int progress, String stage) {
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE generation_tasks
                 SET status = 'PROCESSING', progress = ?, stage = ?, error_code = NULL, error_message = NULL
                 WHERE task_id = ? AND status IN ('QUEUED', 'PROCESSING')
                 """, progress, stage, taskId);
+        if (updated == 0) throw new IllegalStateException("任务已取消或删除");
     }
 
     public void failTask(String taskId, String errorCode, String message) {

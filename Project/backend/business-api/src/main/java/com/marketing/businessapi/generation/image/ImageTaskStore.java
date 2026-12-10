@@ -175,6 +175,8 @@ public class ImageTaskStore {
 
     @Transactional
     public void saveOutput(String id, Brief brief, Role role, Rendered output, long millis) {
+        if (jdbc.queryForList("SELECT task_id FROM generation_tasks WHERE task_id=? AND status='PROCESSING' FOR UPDATE",
+                String.class, id).isEmpty()) throw invalid("任务已取消或删除");
         String caption = brief.shotsOrEmpty().stream().filter(shot -> shot.role() == role).map(Shot::title)
                 .findFirst().orElse(role.label);
         String asset = writeAsset(brief.productId(), caption + " · " + role.label, output.jpeg(), false, id.startsWith("wf_"));

@@ -2,6 +2,7 @@
 // 组件职责：商品图片生成任务的结果展示组件，按拍摄方案逐张展示生成的商品图（含特写局部说明、尺寸、耗时、模型信息），并支持查看原图与商品描述、下载图片。
 // 主要交互：未出图的镜头显示等待/未生成占位，任务失败且未重试过时提供"补生成缺少的图片"重试按钮并 emit retried 事件。
 import { computed, ref } from 'vue'
+import { ElImageViewer } from 'element-plus'
 import { isAxiosError } from 'axios'
 import { generationApi, type GenerationTask, type ProductImage } from '../../shared/api/generation'
 import { imageRole } from '../../shared/imageRoles'
@@ -24,6 +25,7 @@ const items = computed<Item[]>(() => {
   if (generating.value) return [...saved, { key: 'pending', name: '图片', title: '', text: '' }]
   return saved
 })
+const previewUrl = ref('')
 const retrying = ref(false)
 const retryError = ref('')
 async function retry() {
@@ -51,9 +53,10 @@ async function retry() {
     <div class="pair">
       <ResultImageFile v-for="(item, index) in items" :key="item.key" :asset-id="item.image?.assetId" v-slot="{ url, deleted, error, retry: reload }">
       <figure>
-        <a v-if="url" :href="url" target="_blank" rel="noopener">
+        <button v-if="url" type="button" class="preview-image" :aria-label="`预览${item.name}`" title="双击查看大图"
+                @dblclick="previewUrl = url" @keydown.enter.prevent="previewUrl = url" @keydown.space.prevent="previewUrl = url">
           <img :src="url" :alt="item.name">
-        </a>
+        </button>
         <div v-else-if="deleted" class="waiting">素材已删除</div>
         <div v-else-if="error" class="waiting" role="alert">{{ error }} <button type="button" @click="reload">重新加载</button></div>
         <div v-else-if="item.image" class="waiting">正在加载图片…</div>
@@ -81,9 +84,11 @@ async function retry() {
       {{ images.length ? '补生成缺少的图片' : '重试图片任务' }}
     </el-button>
     <p v-if="retryError" role="alert">{{ retryError }}</p>
+    <ElImageViewer v-if="previewUrl" :url-list="[previewUrl]" teleported hide-on-click-modal @close="previewUrl = ''" />
   </div>
 </template>
 <style scoped>
+.preview-image{display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}.preview-image img{display:block}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:16px}
 figure{margin:0;min-width:0}.pair img,.waiting{width:100%;height:clamp(170px,20vw,285px);object-fit:contain;background:#f5f6f8;border-radius:8px}
 .waiting{display:grid;place-items:center;color:#6b7280;border:1px dashed #cbd0db}

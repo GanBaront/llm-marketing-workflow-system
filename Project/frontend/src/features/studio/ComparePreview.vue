@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { ElImageViewer } from 'element-plus'
 import { ChevronsLeftRight } from 'lucide-vue-next'
 
 /** Before/after slider shared by the tool workbenches: the result fills the area, the original is clipped to the
  *  left of the divider, so dragging the line compares 原图 with 效果. `backdrop` chooses what shows behind the
  *  result: a transparency checkerboard (cutout), solid white (纯白底) or nothing (opaque results). */
 const props = defineProps<{ original: string; result: string; backdrop?: 'checker' | 'white' | 'plain' }>()
+const previewOpen = ref(false)
 const split = ref(50)
 const ratio = ref(0)
 const area = ref<HTMLElement>()
@@ -47,6 +49,7 @@ onBeforeUnmount(() => { dragging = false })
 <template>
   <div v-if="ratio" ref="area" class="compare" :class="{ checker: backdrop === 'checker', white: backdrop === 'white' }"
        :style="style" role="group" aria-label="原图与效果对比，左右拖动竖线查看"
+       title="拖动对比，双击预览效果图" @dblclick="previewOpen = true"
        @pointerdown.prevent="dragStart" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragEnd">
     <div class="layer effect">
       <img :src="result" alt="处理后的效果" draggable="false">
@@ -56,6 +59,7 @@ onBeforeUnmount(() => { dragging = false })
     </div>
     <div class="divider" :style="{ left: split + '%' }">
       <button type="button" class="handle" aria-label="对比分割线，按左右方向键移动"
+              @keydown.enter.prevent="previewOpen = true" @keydown.space.prevent="previewOpen = true"
               @keydown.left.prevent="nudge(-4)" @keydown.right.prevent="nudge(4)">
         <ChevronsLeftRight :size="16"/>
       </button>
@@ -63,6 +67,7 @@ onBeforeUnmount(() => { dragging = false })
     <span class="badge">原图</span>
     <span class="badge effect">效果</span>
   </div>
+  <ElImageViewer v-if="previewOpen" :url-list="[result]" teleported hide-on-click-modal @close="previewOpen = false" />
 </template>
 <style scoped>
 /* width:100% is required: as a grid item with auto margins the box would size to fit-content,

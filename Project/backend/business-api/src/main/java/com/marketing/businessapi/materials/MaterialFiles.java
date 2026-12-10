@@ -12,6 +12,21 @@ import org.springframework.web.server.ResponseStatusException;
 public final class MaterialFiles {
     private MaterialFiles() {}
 
+    /** Caller owns the transaction; false means the asset was already absent. */
+    public static boolean delete(org.springframework.jdbc.core.JdbcTemplate jdbc, Path root, String id) {
+        var paths = jdbc.queryForList("SELECT file_path FROM marketing_assets WHERE asset_id=? AND status<>'DELETED' FOR UPDATE", String.class, id);
+        if (paths.isEmpty()) return false;
+        Path file = root.resolve(paths.getFirst()).normalize();
+        if (!root.equals(file.getParent())) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件路径无效");
+        String url = "/api/v1/materials/" + id + "/file";
+        jdbc.update("UPDATE products SET image_url=NULL WHERE image_url=?", url);
+        jdbc.update("UPDATE generation_candidates SET image_url=NULL WHERE image_url=?", url);
+        // Historical image inputs and outputs keep their foreign keys, even after their file is gone.
+        jdbc.update("UPDATE marketing_assets SET status='DELETED' WHERE asset_id=?", id);
+        MaterialFiles.removeOnCommit(file);
+        return true;
+    }
+
     public static void removeOnCommit(Path file) {
         // Stage in the same directory so a database rollback can restore the original file.
         Path staged = file.resolveSibling(".removing-" + UUID.randomUUID());

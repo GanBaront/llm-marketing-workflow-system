@@ -3,7 +3,7 @@ import ProjectArchive from "../workflows/ProjectArchive.vue"
 // 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
 // 主要交互：按关键词/商品/状态筛选，列表中有活跃任务时每 5 秒静默刷新，详情抽屉对处理中任务每 3 秒轮询，支持复制文案和通过 URL 参数 taskId 直达详情。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElImageViewer, ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { Check, Clipboard, Clock3, RefreshCw } from 'lucide-vue-next'
 import { catalogApi, type Product } from '../../shared/api/catalog'
@@ -27,6 +27,7 @@ const status = ref('ALL')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
+const previewUrl = ref('')
 const detailVisible = ref(false)
 const selectedTaskId = ref('')
 const taskDetail = ref<GenerationTask | null>(null)
@@ -52,8 +53,31 @@ function statusTag(value: TaskStatus) {
 }
 function formatDate(value: string) { return new Date(value).toLocaleString('zh-CN', { hour12: false }) }
 
+const archive = ref<InstanceType<typeof ProjectArchive>>()
+const deleting = ref('')
+let listRequest = 0
+async function removeTask(row: Pick<GenerationTaskSummary, 'taskId' | 'status'>) {
+  if (deleting.value) return
+  deleting.value = row.taskId
+  try {
+    const count = await generationApi.deletionPreview(row.taskId)
+    const action = isActive(row.status) ? '取消并删除' : '删除'
+    await ElMessageBox.confirm(
+      `确定${action}任务 ${row.taskId}？将永久删除任务记录、生成文案和已生成的图片（当前 ${count} 张），保留上传原图。`,
+      '删除任务', { type: 'warning', confirmButtonText: action, cancelButtonText: '返回' })
+    await generationApi.deleteTask(row.taskId)
+    if (selectedTaskId.value === row.taskId) detailVisible.value = false
+    if (items.value.length === 1 && page.value > 1) page.value--
+    ElMessage.success('任务及生成素材已删除')
+    await Promise.all([load(), archive.value?.load()])
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error('删除请求未完成，请刷新后重试。')
+  } finally { deleting.value = '' }
+}
+
 async function load(silent = false) {
-  if (loading.value) return
+  if (silent && loading.value) return
+  const request = ++listRequest
   loading.value = true
   listError.value = ''
   try {
@@ -61,12 +85,14 @@ async function load(silent = false) {
       keyword: keyword.value.trim() || undefined, productId: productId.value || undefined,
       status: status.value, page: page.value, pageSize,
     })
+    if (request !== listRequest) return
     items.value = result.items
     total.value = result.total
   } catch {
+    if (request !== listRequest) return
     listError.value = '任务列表加载失败，请检查业务服务后重试。'
     if (!silent) ElMessage.error(listError.value)
-  } finally { loading.value = false }
+  } finally { if (request === listRequest) loading.value = false }
 }
 
 async function loadProducts() {
@@ -146,7 +172,7 @@ const projectFiltered=ref(false)
       <div><span class="eyebrow">执行记录</span><h1>任务中心</h1><p>查看生成任务进度、失败原因和已保存的文案与图片。</p></div>
       <el-button :loading="loading" @click="load"><RefreshCw :size="15" />刷新</el-button>
     </header>
-<ProjectArchive mode="tasks" @filter="projectFiltered=$event"/>
+<ProjectArchive ref="archive" mode="tasks" @remove="removeTask" @filter="projectFiltered=$event"/>
 
     <template v-if="!projectFiltered"><section class="filter-bar">
       <el-input v-model="keyword" clearable placeholder="搜索任务编号或商品名称" @keyup.enter="search" />
@@ -165,7 +191,8 @@ const projectFiltered=ref(false)
         <el-table-column label="状态" width="125"><template #default="scope"><el-tag :type="statusTag(scope.row.status)" effect="light">{{ statusLabel(scope.row.status) }}</el-tag><el-progress v-if="isActive(scope.row.status)" :percentage="scope.row.progress" :show-text="false" :stroke-width="4" /></template></el-table-column>
         <el-table-column label="当前阶段 / 错误" min-width="190" show-overflow-tooltip><template #default="scope">{{ scope.row.errorCode || (scope.row.stage === 'COMPLETED' ? '已完成' : scope.row.stage) || '—' }}</template></el-table-column>
         <el-table-column label="更新时间" width="180"><template #default="scope">{{ formatDate(scope.row.updatedAt) }}</template></el-table-column>
-        <el-table-column label="操作" width="90" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">查看详情</el-button></template></el-table-column>
+        <el-table-column label="操作" width="172" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">查看详情</el-button>
+          <el-button link type="danger" :disabled="!!deleting" :loading="deleting === scope.row.taskId" @click="removeTask(scope.row)">{{ isActive(scope.row.status) ? '取消并删除' : '删除' }}</el-button></template></el-table-column>
       </el-table>
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="load" /></div>
     </section>
@@ -181,7 +208,11 @@ const projectFiltered=ref(false)
           <section v-if="taskDetail.mode && ['REMIX','RETOUCH','WATERMARK','CUTOUT'].includes(taskDetail.mode)" class="result-section">
             <div v-for="image in taskDetail.result?.candidates" :key="image.id">
               <h2>{{ image.copyTitle }}</h2>
-              <a v-if="image.imageUrl" :href="image.imageUrl" target="_blank" rel="noopener"><img class="replica-preview" :src="image.imageUrl" :alt="image.copyTitle"></a>
+              <button v-if="image.imageUrl" type="button" class="preview-trigger" title="双击预览大图"
+                      :aria-label="`预览${image.copyTitle}`" @dblclick="previewUrl = image.imageUrl"
+                      @keydown.enter.prevent="previewUrl = image.imageUrl" @keydown.space.prevent="previewUrl = image.imageUrl">
+                <img class="replica-preview" :src="image.imageUrl" :alt="image.copyTitle">
+              </button>
               <p v-else>素材已删除</p>
             </div>
           </section>
@@ -193,6 +224,7 @@ const projectFiltered=ref(false)
           <div class="review-note">生成内容仅供参考，正式使用前请人工核对商品事实。</div>
         </template>
       </div>
+      <ElImageViewer v-if="previewUrl" :url-list="[previewUrl]" teleported hide-on-click-modal @close="previewUrl = ''" />
     </el-drawer>
   </div>
 </template>

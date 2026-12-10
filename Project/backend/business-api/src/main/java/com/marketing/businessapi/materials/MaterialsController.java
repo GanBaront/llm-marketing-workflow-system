@@ -67,16 +67,7 @@ public class MaterialsController {
     @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
-        var paths = jdbc.queryForList("SELECT file_path FROM marketing_assets WHERE asset_id=? AND status<>'DELETED' FOR UPDATE", String.class, id);
-        if (paths.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
-        Path file = root.resolve(paths.getFirst()).normalize();
-        if (!root.equals(file.getParent())) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件路径无效");
-        String url = "/api/v1/materials/" + id + "/file";
-        jdbc.update("UPDATE products SET image_url=NULL WHERE image_url=?", url);
-        jdbc.update("UPDATE generation_candidates SET image_url=NULL WHERE image_url=?", url);
-        // Historical image inputs and outputs keep their foreign keys, even after their file is gone.
-        jdbc.update("UPDATE marketing_assets SET status='DELETED' WHERE asset_id=?", id);
-        MaterialFiles.removeOnCommit(file);
+        if (!MaterialFiles.delete(jdbc, root, id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
     }
     private void validateTags(String tags) {
         try { if(tags==null||!json.readTree(tags).isArray()) throw new IllegalArgumentException(); }
