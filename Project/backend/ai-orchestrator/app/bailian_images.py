@@ -76,14 +76,14 @@ def fetch_result(link: str) -> bytes:
 
 
 MODULES = {
-    "MAIN": ("首图主视觉", "电商首图，完整展示商品，简洁的影棚布景，画面有视觉冲击力",
-             "首图主视觉，整件商品居中，配一句主标题"),
+    "MAIN": ("首图主视觉", "完整展示整件商品，选择区别于原图的新机位，例如转到斜侧面展示厚度。按商品实际结构重新摆放可分离部件，例如将可见的耳机取出一只放在充电仓旁",
+             "指定适合该商品的新机位、朝向和摆放方式，突出原图平视时看不清的轮廓"),
     "SELLING_POINT": ("核心卖点", "突出商品某一卖点的近景特写，只取商品最有代表性的一部分，背景简洁",
                       "核心卖点，用近景突出最打动人的一到两条卖点"),
     "SCENE": ("使用场景", "把商品放在贴合其用途的真实生活场景中，有人正在真实使用，商品是画面主体",
               "使用场景，展示谁在什么场合使用它"),
     "DETAIL": ("细节特写", "商品的微距细节特写，表现原图可见的质感、工艺与包装细节",
-               "细节特写，表现工艺、外观或包装的细节"),
+               "选择原图可见的纹理或结构，写清部位与微距机位；若有两个互补细节，可在 composition 指明两个部位并排展示，此时 focus 填 null"),
     "SPEC": ("规格参数", "商品正面清晰平视，背景干净整齐，便于叠加参数",
              "规格参数，逐行列出已确认的规格、重量、尺寸、容量等参数，每行一项"),
     "COMPARISON": ("对比示例", "同一画面左右对比展示，例如使用前后或与同类产品的差别，商品清晰",
@@ -125,7 +125,20 @@ def generate_photo(source: str, request, closeup: str | None = None) -> tuple[by
     it shows and the prompt asks for a macro shot of that part instead of the whole product."""
     facts = "、".join(f"{fact.name} {fact.value}" for fact in request.facts)
     described = f"商品描述：{request.description or '见参考图'}。已确认资料：{facts or '未提供，仅保持原图外观'}。"
-    if closeup:
+    if request.role in ("MAIN", "DETAIL"):
+        if request.role == "MAIN":
+            framing = "保持部件数量、轮廓与连接关系，避免复制参考照片的构图。"
+        elif closeup:
+            framing = (f"参考图左半为整件商品，右半为商家选区。以左图校准身份，按右图拍摄「{closeup}」的电商微距特写，"
+                       "让它占满画面，以侧光或斜视角表现真实结构。成品只呈现特写。")
+        else:
+            framing = ("拍摄画面要求指定的部位；未指定时从原图选择可辨认的纹理与结构。"
+                       "两个部位均清晰时可并排呈现互补特写，只有一个时用单幅微距。")
+        prompt = (f"为{request.product_name}重新拍摄：{ROLE_SCENES[request.role]}。{framing}"
+                  f"画面重点：{request.composition or '根据可见结构决定构图和光线'}。"
+                  "保留原有颜色、材质、比例与商品标识，避免编造背面接口、按钮、文字或配件。"
+                  "照片铺满画面，不加标题栏、图注、水印或促销标签。" + described)
+    elif closeup:
         # The reference is already the part, so the prompt leads with the framing; anchoring on "same as the
         # reference" is what turned the earlier detail shots into a re-skinned copy of the whole photo.
         prompt = (f"参考图是{request.product_name}上「{closeup}」这一局部的放大照片。"
@@ -141,7 +154,6 @@ def generate_photo(source: str, request, closeup: str | None = None) -> tuple[by
                   f"{request.composition or '干净背景，自然光'}。"
                   "商品必须与参考图完全一致：颜色、形状、数量、包装和已有标识都不得改变，不得增减商品，"
                   "保持原图的拍摄质感和细节。"
-                  + ("完整展示整件商品，四周适当留白。" if request.role == "MAIN" else "")
                   + NO_TEXT + described)
     size = MODEL_SIZES.get(request.role, DEFAULT_MODEL_SIZE)
     body = {"model": IMAGE_MODEL, "image": source, "prompt": prompt, "size": size,
@@ -208,8 +220,6 @@ def plan_shots(raw, allowed_ids, wanted=None, size=None) -> list[dict]:
         if role is None or role in shots:
             continue
         title = str(item.get("title") or "").strip()
-        if not title:
-            continue
         ids = item.get("fact_ids") if isinstance(item.get("fact_ids"), list) else []
         shots[role] = {
             "role": role, "title": title[:80], "text": str(item.get("text") or "").strip()[:160],
@@ -252,7 +262,7 @@ def analyze_photo(source: str, product_name: str = "", facts=(), user_descriptio
                       "左上角为原点），依次为左、上、右、下；框要紧贴该局部、不超出画面，面积不超过整图的三分之一，"
                       "不同近景模块框不同的部位。subject 是该局部的名称，不超过 16 字，"
                       "例如「左耳机柄部侧面的圆孔」「充电仓正面的 USB-C 接口」「鞋面的缝线」。"
-                      "近景模块的 composition 只写光线、角度和背景，拍哪个部位由 focus 决定；原图里确实没有可放大的局部时 focus 填 null。")
+                      "单部位特写用 focus 指定局部；DETAIL 若选择两个清晰的互补细节，focus 填 null，composition 写明两处部位与各自的拍摄角度；原图里确实没有可放大的局部时 focus 填 null。")
     typed = (f"商家对商品的描述：{user_description.strip()}。以它为起点，不要改写成另一种商品。"
              if user_description.strip() else "商家未提供描述，请根据原图判断这是什么商品。")
     instructions = (f"观察这张{product_name or '商品'}原图。用中文返回 JSON 对象，不要输出其他内容。"

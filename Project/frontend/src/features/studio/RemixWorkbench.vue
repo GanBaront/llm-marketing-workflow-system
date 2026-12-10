@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retainWhileGenerating } from '../../shared/runningWorkbench'
 import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 import { cancelReplicas, submitReplicas, waitForTool } from '../../shared/api/toolTasks'
 import ProcessingPreview from "./ProcessingPreview.vue"
@@ -51,6 +52,7 @@ const canvas = ref<RemixCanvas>('AUTO')
 const advancedOpen = ref(false)
 
 const running = ref(false)
+retainWhileGenerating(running)
 const runTotal = ref(0)
 const runDone = ref(0)
 const runItems = ref<ReplicaItem[]>([])

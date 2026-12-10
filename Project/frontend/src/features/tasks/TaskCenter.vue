@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ProjectArchive from "../workflows/ProjectArchive.vue"
-// 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、活动、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
+// 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
 // 主要交互：按关键词/商品/状态筛选，列表中有活跃任务时每 5 秒静默刷新，详情抽屉对处理中任务每 3 秒轮询，支持复制文案和通过 URL 参数 taskId 直达详情。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -161,10 +161,9 @@ const projectFiltered=ref(false)
       <el-table :data="items" row-key="taskId" empty-text="没有找到生成任务。">
         <el-table-column label="任务编号" min-width="190"><template #default="scope"><button class="task-link" @click="openDetail(scope.row)">{{ scope.row.taskId }}</button><small>{{ formatDate(scope.row.createdAt) }}</small></template></el-table-column>
         <el-table-column label="商品" min-width="190"><template #default="scope"><span>{{ scope.row.productName || '未关联商品' }}</span><el-tag v-if="scope.row.productDemo" size="small" type="warning" effect="plain">演示</el-tag></template></el-table-column>
-        <el-table-column prop="campaignName" label="营销活动" min-width="160"><template #default="scope">{{ scope.row.campaignName || '—' }}</template></el-table-column>
         <el-table-column label="生成类型" width="110"><template #default="scope">{{ modeLabels[scope.row.mode] }}</template></el-table-column>
         <el-table-column label="状态" width="125"><template #default="scope"><el-tag :type="statusTag(scope.row.status)" effect="light">{{ statusLabel(scope.row.status) }}</el-tag><el-progress v-if="isActive(scope.row.status)" :percentage="scope.row.progress" :show-text="false" :stroke-width="4" /></template></el-table-column>
-        <el-table-column label="当前阶段 / 错误" min-width="190" show-overflow-tooltip><template #default="scope">{{ scope.row.errorCode || scope.row.stage || '—' }}</template></el-table-column>
+        <el-table-column label="当前阶段 / 错误" min-width="190" show-overflow-tooltip><template #default="scope">{{ scope.row.errorCode || (scope.row.stage === 'COMPLETED' ? '已完成' : scope.row.stage) || '—' }}</template></el-table-column>
         <el-table-column label="更新时间" width="180"><template #default="scope">{{ formatDate(scope.row.updatedAt) }}</template></el-table-column>
         <el-table-column label="操作" width="90" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">查看详情</el-button></template></el-table-column>
       </el-table>
@@ -183,6 +182,7 @@ const projectFiltered=ref(false)
             <div v-for="image in taskDetail.result?.candidates" :key="image.id">
               <h2>{{ image.copyTitle }}</h2>
               <a v-if="image.imageUrl" :href="image.imageUrl" target="_blank" rel="noopener"><img class="replica-preview" :src="image.imageUrl" :alt="image.copyTitle"></a>
+              <p v-else>素材已删除</p>
             </div>
           </section>
           <ProductImageResults v-else-if="taskDetail.imageInput" :task="taskDetail" show-input @retried="loadDetail()"/>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retainWhileGenerating } from '../../shared/runningWorkbench'
 import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 // 组件职责：一键抠图工作台，上传商品照片后由 AI 生图模型把主体重绘到纯白背景出图——白底成图即"纯白底"输出，
 // AI 服务同时把它转换出透明背景 PNG；右侧用 ComparePreview 对比原图与效果。
@@ -21,6 +22,7 @@ const transparentUrl = ref('')
 const whiteUrl = ref('')
 const mode = ref<OutputMode>('transparent')
 const running = ref(false)
+retainWhileGenerating(running)
 const status = ref('')
 const error = ref('')
 const ratio = ref(0)

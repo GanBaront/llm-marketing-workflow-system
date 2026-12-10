@@ -47,7 +47,7 @@ class ImageRequest(Reference):
     role: ImageRole
     product_name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=1000)
-    title: str = Field(min_length=1, max_length=80)
+    title: str = Field(default="", max_length=80)
     text: str = Field(default="", max_length=160)
     facts: list[ConfirmedFact] = Field(default_factory=list, max_length=6)
     composition: str | None = Field(default=None, max_length=200)
@@ -113,7 +113,16 @@ def focus_crop(photo: Image.Image, box: list[int]) -> Image.Image:
 def model_input(encoded: str, role: str, focus: Focus | None) -> str:
     """The photo the image model edits: the framed part for a close-up module, otherwise the whole photo."""
     if focus and role in bailian_images.CLOSEUP_ROLES:
-        return jpeg_url(focus_crop(_shrink(decode_image(_decode(encoded)), CROP_SIDE), focus.box))
+        whole = _shrink(decode_image(_decode(encoded)), CROP_SIDE)
+        part = focus_crop(whole, focus.box)
+        if role == "DETAIL":
+            # One reference image carries both product identity and the selected detail.
+            sheet = Image.new("RGB", (2048, 1024), "white")
+            for index, panel in enumerate((whole, part)):
+                _shrink(panel, 1024)
+                sheet.paste(panel, (index * 1024 + (1024 - panel.width) // 2, (1024 - panel.height) // 2))
+            return jpeg_url(sheet)
+        return jpeg_url(part)
     return reference_url(encoded)
 
 

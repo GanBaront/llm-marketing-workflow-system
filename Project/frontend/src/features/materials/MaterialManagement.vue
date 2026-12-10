@@ -2,6 +2,7 @@
 import ProjectArchive from "../workflows/ProjectArchive.vue"
 // 组件职责：素材管理页，以卡片网格展示营销图片素材，支持上传图片（可预先选择关联商品/活动）、按名称与状态筛选、分页浏览。
 // 主要交互：上传后刷新列表、编辑素材名称/关联/标签弹窗、启用停用切换、二次确认后永久删除素材。
+import { isAxiosError } from 'axios'
 import { onMounted,ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { materialsApi,type Asset } from '../../shared/api/materials'
@@ -13,7 +14,30 @@ const editing=ref<Asset|null>(null)
 async function load(){loading.value=true;try{const r=await materialsApi.list({keyword:keyword.value,status:status.value,page:page.value,pageSize:20});rows.value=r.items;total.value=r.total}catch{ElMessage.error('素材加载失败，请检查服务和数据库')}finally{loading.value=false}}
 async function upload(e:Event){const file=(e.target as HTMLInputElement).files?.[0];if(!file)return;try{await materialsApi.upload(file,file.name,productId.value||undefined,campaignId.value||undefined);ElMessage.success('上传成功');await load()}catch{ElMessage.error('上传失败：仅支持 10 MB 内 JPG、PNG、WebP、GIF 图片')}finally{(e.target as HTMLInputElement).value=''}}
 async function toggle(row:Asset){try{await materialsApi.update({...row,status:row.status==='ACTIVE'?'INACTIVE':'ACTIVE'});ElMessage.success('素材状态已更新');await load()}catch{ElMessage.error('更新失败')}}
-async function remove(row:Asset){try{await ElMessageBox.confirm(`确定永久删除“${row.name}”及其图片文件吗？此操作无法撤销。`,'删除素材',{type:'warning',confirmButtonText:'永久删除',cancelButtonText:'取消'});await materialsApi.delete(row.assetId);ElMessage.success('素材已删除');await load()}catch(e){if(e!=='cancel')ElMessage.error('删除失败')}}
+async function remove(row: Asset) {
+  try {
+    await ElMessageBox.confirm(`确定永久删除“${row.name}”及其图片文件吗？历史任务中的这张图片也将无法查看，删除后不可恢复。`, '删除素材', {
+      type: 'warning', confirmButtonText: '永久删除', cancelButtonText: '取消',
+    })
+  } catch { return }
+
+  try {
+    await materialsApi.delete(row.assetId)
+    ElMessage.success('素材已删除')
+  } catch (error) {
+    if (!isAxiosError(error)) {
+      ElMessage.error('删除失败，请稍后重试。')
+      return
+    }
+    if (error.response?.status !== 404) {
+      ElMessage.error(error.response?.data?.message || '删除失败，请检查网络后重试。')
+      return
+    }
+    ElMessage.info('该素材已不存在，正在刷新列表。')
+  }
+  if (rows.value.length === 1 && page.value > 1) page.value--
+  await load()
+}
 function edit(row:Asset){editing.value={...row}}
 async function saveEdit(){if(!editing.value)return;try{await materialsApi.update(editing.value);editing.value=null;ElMessage.success('素材信息已保存');await load()}catch{ElMessage.error('保存失败，请检查商品或活动关联')}}
 onMounted(async()=>{await load();try{const [p,c]=await Promise.all([catalogApi.listProducts({status:'ACTIVE',pageSize:100}),campaignApi.list({status:'ACTIVE',pageSize:100})]);products.value=p.items;campaigns.value=c.items}catch{}})

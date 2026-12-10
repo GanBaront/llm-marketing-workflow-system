@@ -6,10 +6,20 @@ import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox } from 'elemen
 import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'
 import { studioTools, toolPath } from '../../features/studio/tools'
+import { provideRunningWorkbenches, workbenchKey } from '../runningWorkbench'
 import { http } from '../api/http'
 import { Bell, BookOpen, ChevronDown, CircleHelp, FileImage, LayoutDashboard, GitBranch, Package, Settings2, ShieldCheck, Sparkles, Store, Workflow } from 'lucide-vue-next'
 
+const running = provideRunningWorkbenches()
 const route = useRoute()
+const currentWorkbench = ref('')
+watch(() => route.fullPath, () => {
+  const key = workbenchKey(route)
+  // The sidebar also resumes copy started from a campaign link.
+  currentWorkbench.value = key === '/generation/copy' && !running.has(key)
+    ? [...running].find(path => path.startsWith(key + '?campaignId=')) ?? key : key
+}, { immediate: true })
+const retained = computed(() => [...new Set([...running, currentWorkbench.value])].filter(Boolean))
 const router = useRouter()
 const account = ref('Gan')
 onMounted(async()=>{try{const r=await http.get('/v1/auth/me');account.value=r.data.account}catch{}})
@@ -95,7 +105,12 @@ const groups = [
           </template>
         </el-dropdown>
       </div></header>
-      <main class="main-content"><router-view :key="route.meta.section === 'AI 内容生成' ? route.fullPath : undefined" /></main>
+      <main class="main-content"><router-view v-slot="{ Component }">
+        <KeepAlive v-for="key in retained" :key="key">
+          <component :is="Component" v-if="key === currentWorkbench" />
+        </KeepAlive>
+        <component :is="Component" v-if="!currentWorkbench" />
+      </router-view></main>
     </section>
   </div>
 </template>

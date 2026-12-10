@@ -37,9 +37,17 @@ class ProductImageTests(unittest.TestCase):
                          (path, payload["model"], payload["response_format"], payload["n"], payload["size"]))
         self.assertEqual(source, payload["image"])
         self.assertIn("USB-C", payload["prompt"])
+        self.assertIn("新机位", payload["prompt"])
         self.assertIn(bailian_images.ROLE_SCENES["MAIN"], payload["prompt"])
         self.assertEqual((self.photo, bailian_images.IMAGE_MODEL), (raw, model))
         download.assert_called_once_with("https://oss.aliyuncs.com/a")
+
+    def test_blank_copy_leaves_the_photo_edge_to_edge(self):
+        request = ImageRequest(**{**self.payload, "title": "", "text": ""})
+        with patch.object(bailian_images, "generate_photo", return_value=(self.photo, "fixture")), patch("app.image_layout.font", side_effect=AssertionError):
+            result = render_image(request)
+        image = Image.open(io.BytesIO(base64.b64decode(result["jpeg"])))
+        self.assertEqual(image.getpixel((600, 400)), image.getpixel((600, 1190)))
 
     def test_each_role_gets_its_own_scene_and_a_decodable_typeset_image(self):
         def test_font(size, bold=False):
@@ -206,13 +214,10 @@ class ProductImageTests(unittest.TestCase):
                                           detail.focus.subject)
         path, payload = call.call_args.args
         self.assertEqual(("images/generations", "1104x1472"), (path, payload["size"]))
-        # The model edits the framed part of the photo, keeping the selection ratio, not the whole photo.
-        self.assertNotEqual(reference_url(framed), payload["image"])
-        part = Image.open(io.BytesIO(base64.b64decode(payload["image"].split("base64,", 1)[1])))
-        self.assertAlmostEqual(4 / 3, part.width / part.height, places=2)
-        self.assertGreaterEqual(min(part.size), product_images.MIN_CROP_SIDE)
-        self.assertGreater(part.getpixel((part.width // 2, part.height // 2))[0], 150)
-        self.assertGreater(part.getpixel((3, 3))[0], part.getpixel((3, 3))[2])
+        sheet = Image.open(io.BytesIO(base64.b64decode(payload["image"].split("base64,", 1)[1])))
+        self.assertEqual((2048, 1024), sheet.size)
+        self.assertGreater(sheet.getpixel((1536, 512))[0], 150)
+        self.assertNotEqual(sheet.getpixel((512, 512)), sheet.getpixel((1536, 512)))
         prompt = payload["prompt"]
         self.assertIn("「左耳机柄部侧面的圆孔」", prompt)
         self.assertIn("电商微距特写", prompt)
@@ -222,7 +227,7 @@ class ProductImageTests(unittest.TestCase):
         # The instruction that kept the whole photo's framing is gone from a close-up.
         self.assertNotIn("商品必须与参考图完全一致", prompt)
         self.assertNotIn("完整展示整件商品", prompt)
-        self.assertIn(bailian_images.NO_TEXT, prompt)
+        self.assertIn("不加标题栏", prompt)
 
     def test_whole_photo_modules_ignore_a_focus_and_keep_their_prompt(self):
         framed = base64.b64encode(self.framed_photo()).decode()

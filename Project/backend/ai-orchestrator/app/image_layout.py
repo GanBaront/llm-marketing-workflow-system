@@ -74,8 +74,8 @@ class Poster:
     """A promo image: the photo fills the canvas and the headline and lines sit on a darkened lower band."""
     width: int
     height: int
-    heading: ImageFont.FreeTypeFont
-    body: ImageFont.FreeTypeFont
+    heading: ImageFont.FreeTypeFont | None
+    body: ImageFont.FreeTypeFont | None
     title_size: int
     body_size: int
     titles: list[str]
@@ -89,6 +89,8 @@ class Poster:
 
 def layout(role: str, title: str, lines_of_text: list[str]) -> Poster:
     width, height = canvas_size(role)
+    if not title.strip() and not lines_of_text:
+        return Poster(width, height, None, None, 0, 0, [], [])
     for size in (64, 56, 48, 40, 32):
         body_size = round(size * 0.62)
         heading, body = font(size, bold=True), font(body_size)
@@ -105,22 +107,23 @@ def layout(role: str, title: str, lines_of_text: list[str]) -> Poster:
 def compose(poster: Poster, photo: Image.Image) -> bytes:
     framed = ImageOps.fit(photo, (poster.width, poster.height), method=Image.Resampling.LANCZOS,
                           centering=(0.5, 0.4))
-    # The photo is darkened towards the bottom edge so white text stays readable on any scene.
-    fade_from = poster.height - int(poster.block * 1.7)
-    fade = Image.linear_gradient("L").resize((poster.width, poster.height - fade_from)).point(lambda v: int(235 * (v / 255) ** 0.5))
-    framed.paste(Image.new("RGB", fade.size, "#0c1013"), (0, fade_from), fade)
-    draw = ImageDraw.Draw(framed)
-    y = poster.height - poster.block
-    draw.rounded_rectangle((MARGIN, y + 18, MARGIN + 72, y + 26), 4, fill="#ffffff")
-    y += 36
-    for line in poster.titles:
-        draw.text((MARGIN + 3, y + 4), line, font=poster.heading, fill="#000000", anchor="lt")
-        draw.text((MARGIN, y), line, font=poster.heading, fill="#ffffff", anchor="lt")
-        y += poster.title_size + 16
-    for line in poster.lines:
-        draw.text((MARGIN + 2, y + 3), line, font=poster.body, fill="#000000", anchor="lt")
-        draw.text((MARGIN, y), line, font=poster.body, fill="#eef1f3", anchor="lt")
-        y += poster.body_size + 14
+    if poster.titles or poster.lines:
+        # The photo is darkened towards the bottom edge so white text stays readable on any scene.
+        fade_from = poster.height - int(poster.block * 1.7)
+        fade = Image.linear_gradient("L").resize((poster.width, poster.height - fade_from)).point(lambda v: int(235 * (v / 255) ** 0.5))
+        framed.paste(Image.new("RGB", fade.size, "#0c1013"), (0, fade_from), fade)
+        draw = ImageDraw.Draw(framed)
+        y = poster.height - poster.block
+        draw.rounded_rectangle((MARGIN, y + 18, MARGIN + 72, y + 26), 4, fill="#ffffff")
+        y += 36
+        for line in poster.titles:
+            draw.text((MARGIN + 3, y + 4), line, font=poster.heading, fill="#000000", anchor="lt")
+            draw.text((MARGIN, y), line, font=poster.heading, fill="#ffffff", anchor="lt")
+            y += poster.title_size + 16
+        for line in poster.lines:
+            draw.text((MARGIN + 2, y + 3), line, font=poster.body, fill="#000000", anchor="lt")
+            draw.text((MARGIN, y), line, font=poster.body, fill="#eef1f3", anchor="lt")
+            y += poster.body_size + 14
     output = io.BytesIO()
     framed.save(output, format="JPEG", quality=92, optimize=True)
     return output.getvalue()

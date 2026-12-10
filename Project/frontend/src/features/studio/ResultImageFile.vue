@@ -6,6 +6,7 @@ import { http } from '../../shared/api/http'
 const props = defineProps<{ assetId?: string }>()
 const url = ref('')
 const error = ref('')
+const deleted = ref(false)
 const attempt = ref(0)
 
 watch(() => [props.assetId, attempt.value], async (_, __, onCleanup) => {
@@ -15,6 +16,7 @@ watch(() => [props.assetId, attempt.value], async (_, __, onCleanup) => {
     controller.abort()
     if (objectUrl) URL.revokeObjectURL(objectUrl)
   })
+  deleted.value = false
   url.value = ''
   error.value = ''
   if (!props.assetId) return
@@ -28,11 +30,16 @@ watch(() => [props.assetId, attempt.value], async (_, __, onCleanup) => {
     objectUrl = URL.createObjectURL(image)
     url.value = objectUrl
   } catch (e) {
-    if (!controller.signal.aborted) error.value = isAxiosError(e) && e.response?.status === 401
+    if (controller.signal.aborted) return
+    if (isAxiosError(e) && e.response?.status === 410) {
+      deleted.value = true
+      return
+    }
+    error.value = isAxiosError(e) && e.response?.status === 401
       ? '登录已失效，请重新登录后查看或下载。' : '图片读取失败，请重试。'
   }
 }, { immediate: true })
 </script>
 <template>
-  <slot :url="url" :error="error" :retry="() => attempt++" />
+  <slot :url="url" :deleted="deleted" :error="error" :retry="() => attempt++" />
 </template>

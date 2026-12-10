@@ -59,6 +59,7 @@ public class CatalogService {
         if (request.removeImageAssetId() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "新建商品无需删除原图");
         images.lockNewImage(request.imageUrl());
         repository.insertProduct(id, request, statusOrDefault(request.status()), Boolean.TRUE.equals(request.demo()));
+        images.linkUnassignedCover(id, request.imageUrl());
         return repository.findProduct(id);
     }
 

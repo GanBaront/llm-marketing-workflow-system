@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retainWhileGenerating } from '../../shared/runningWorkbench'
 import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { isAxiosError } from 'axios'
@@ -48,6 +49,7 @@ const recent = ref<string[]>([])
 const originalUrl = ref('')
 const resultUrl = ref('')
 const erasing = ref(false)
+retainWhileGenerating(erasing)
 const eraseStatus = ref('')
 const error = ref('')
 const ratio = ref(0)

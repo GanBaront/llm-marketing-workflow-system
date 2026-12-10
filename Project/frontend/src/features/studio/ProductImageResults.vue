@@ -11,6 +11,7 @@ import ResultImageFile from './ResultImageFile.vue'
 const props = defineProps<{task: GenerationTask; showInput?: boolean}>()
 const emit = defineEmits<{ retried: [id: string] }>()
 type Item = { key: string; name: string; title: string; text: string; focus?: string | null; image?: ProductImage }
+const generating = computed(() => props.task.status === 'QUEUED' || props.task.status === 'PROCESSING')
 const images = computed(() => props.task.result?.candidates[0]?.images ?? [])
 /** One card per confirmed shot; a shot without an image is still queued or failed. */
 const items = computed<Item[]>(() => {
@@ -20,7 +21,7 @@ const items = computed<Item[]>(() => {
     focus: shot.focus?.subject, image: images.value.find(i => i.role === shot.role),
   }))
   const saved: Item[] = images.value.map(image => ({ key: image.role, name: imageRole(image.role)?.name ?? image.role, title: '', text: '', image }))
-  if (props.task.status === 'QUEUED' || props.task.status === 'PROCESSING') return [...saved, { key: 'pending', name: '图片', title: '', text: '' }]
+  if (generating.value) return [...saved, { key: 'pending', name: '图片', title: '', text: '' }]
   return saved
 })
 const retrying = ref(false)
@@ -37,21 +38,33 @@ async function retry() {
 <template>
   <div class="image-results">
     <section v-if="showInput && task.imageInput" class="brief">
-      <img :src="task.imageInput.referenceUrl" alt="本次任务使用的原图">
+      <ResultImageFile :asset-id="task.imageInput.referenceAssetId" v-slot="{ url, deleted, error }">
+        <img v-if="url" :src="url" alt="本次任务使用的原图">
+        <span v-else-if="deleted">原图素材已删除</span>
+        <span v-else-if="error">{{ error }}</span>
+      </ResultImageFile>
       <div><h3>原图与商品描述</h3>
         <p v-if="task.imageInput.description">{{ task.imageInput.description }}</p>
         <p v-else>该任务未记录商品描述。</p>
       </div>
     </section>
     <div class="pair">
-      <ResultImageFile v-for="(item, index) in items" :key="item.key" :asset-id="item.image?.assetId" v-slot="{ url, error, retry: reload }">
+      <ResultImageFile v-for="(item, index) in items" :key="item.key" :asset-id="item.image?.assetId" v-slot="{ url, deleted, error, retry: reload }">
       <figure>
         <a v-if="url" :href="url" target="_blank" rel="noopener">
           <img :src="url" :alt="item.name">
         </a>
+        <div v-else-if="deleted" class="waiting">素材已删除</div>
         <div v-else-if="error" class="waiting" role="alert">{{ error }} <button type="button" @click="reload">重新加载</button></div>
         <div v-else-if="item.image" class="waiting">正在加载图片…</div>
-        <div v-else class="waiting">{{ task.status === 'FAILED' ? '未生成' : '等待出图' }}</div>
+        <div v-else-if="generating" class="waiting pending">
+          <img v-if="task.imageInput?.referenceUrl" class="pending-photo" :src="task.imageInput.referenceUrl" alt="">
+          <div class="pending-status" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>等待出图</span>
+          </div>
+        </div>
+        <div v-else class="waiting">未生成</div>
         <figcaption><strong>第 {{ index + 1 }} 张 · {{ item.name }}<template v-if="item.title"> · {{ item.title }}</template></strong>
           <small v-if="item.focus" class="focus">特写局部：{{ item.focus }}</small>
           <small v-if="item.text" class="text">{{ item.text }}</small>
@@ -74,6 +87,12 @@ async function retry() {
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:16px}
 figure{margin:0;min-width:0}.pair img,.waiting{width:100%;height:clamp(170px,20vw,285px);object-fit:contain;background:#f5f6f8;border-radius:8px}
 .waiting{display:grid;place-items:center;color:#6b7280;border:1px dashed #cbd0db}
+.pending{position:relative;isolation:isolate;overflow:hidden;background:#eef0f5}
+.pair .pending-photo{position:absolute;inset:0;height:100%;object-fit:cover;filter:blur(12px);transform:scale(1.1);opacity:.22}
+.pending-status{position:relative;display:grid;justify-items:center;gap:10px;color:#3e3961;font-weight:600}
+.spinner{width:28px;height:28px;border:3px solid #c8c4e0;border-top-color:#5044b7;border-radius:50%;animation:pending-spin .9s linear infinite}
+@keyframes pending-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 figcaption{display:grid;gap:4px;padding:9px 0 14px}small,.brief p{font-size:12px;color:#586475;overflow-wrap:anywhere}
 .text{white-space:pre-line;color:#2c3440;line-height:1.6}
 .focus{color:#5044b7}

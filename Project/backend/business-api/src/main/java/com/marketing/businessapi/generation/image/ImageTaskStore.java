@@ -65,7 +65,7 @@ public class ImageTaskStore {
             if (shots.stream().anyMatch(shot -> shot.role() == input.role()))
                 throw invalid("每种用途只能生成一张图片，请调整第 " + position + " 张。");
             String title = input.title() == null ? "" : input.title().trim();
-            if (title.isEmpty() || title.length() > 80) throw invalid("第 " + position + " 张图片的标题需为 1 至 80 字。");
+            if (title.length() > 80) throw invalid("第 " + position + " 张图片的标题不能超过 80 字。");
             String text = limit(input.text(), 160, "第 " + position + " 张图片的图中文字不能超过 160 字。");
             String composition = limit(input.composition(), 200, "第 " + position + " 张图片的构图要求不能超过 200 字。");
             shots.add(new Shot(input.role(), title, text, facts(productId, input.confirmedFactIds()), composition,

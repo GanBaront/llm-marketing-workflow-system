@@ -46,6 +46,16 @@ class ProductImageRemovalIT {
         service.updateProduct(id,new ProductRequest("测试商品",null,null,"","ACTIVE",false,expected));
     }
 
+    @Test void createdProductOwnsUploadedCover() {
+        tx.executeWithoutResult(status -> {
+            jdbc.update("UPDATE products SET image_url=NULL WHERE product_id=?", id);
+            var product = service.createProduct(new ProductRequest("测试主图", null, null, url, "ACTIVE", false, null));
+            assertEquals(product.id(), jdbc.queryForObject(
+                    "SELECT product_id FROM marketing_assets WHERE asset_id=?", String.class, asset));
+            status.setRollbackOnly();
+        });
+    }
+
     @Test void committedRemovalDeletesLinkRecordAndFile() throws Exception {
         tx.executeWithoutResult(status -> remove(asset));
         assertEquals("",jdbc.queryForObject("SELECT image_url FROM products WHERE product_id=?",String.class,id));

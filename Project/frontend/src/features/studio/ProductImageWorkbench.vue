@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retainWhileGenerating } from '../../shared/runningWorkbench'
 import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 // 组件职责：商品详情图生成工作台，左侧完成选择商品、关联原图/上传素材、勾选图片模块、AI 分析原图生成出图方案（画面要求、图中文字、特写局部、可用卖点），右侧预览方案或展示生成结果。
 // 主要交互：远程搜索商品、AI 分析自动填写方案并可手动编辑、提交生成任务后轮询进度，支持通过 URL 参数 taskId 恢复历史任务查看与补图重试。
@@ -18,13 +19,14 @@ import ProductImageResults from './ProductImageResults.vue'
 const MAX_SHOTS = imageRoles.length
 const route = useRoute()
 const router = useRouter()
+const workbenchPath = route.path
 const products = ref<Product[]>([])
 const productId = ref('')
 const facts = ref<ProductFact[]>([])
 const assets = ref<Asset[]>([])
 const assetId = ref('')
 const description = ref('')
-type EditableShot = ImagePlanShot & { manualSubject?: string }
+type EditableShot = ImagePlanShot & { manualSubject?: string; plain?: boolean; manualFocus?: boolean }
 const shots = ref<EditableShot[]>([])
 const analysisModel = ref('')
 const compositionHint = ref('')
@@ -43,6 +45,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 const source = computed(() => assets.value.find(a => a.assetId === assetId.value))
 const active = computed(() => submitting.value || checking.value)
+retainWhileGenerating(computed(() => active.value || analyzing.value))
 /** A framed part is usable when it is a box inside the photo with a name; the backend checks the same on arrival. */
 function focusValid(focus: ImagePlanShot['focus']): boolean {
   if (!focus) return true
@@ -58,7 +61,7 @@ function shotComposition(shot: EditableShot) {
   return subject && !shot.focus ? [subjectPrefix + subject, style].filter(Boolean).join('\n') : style
 }
 const planValid = computed(() => shots.value.length > 0
-  && shots.value.every(s => s.title.trim() && s.title.length <= 80 && (s.text?.length ?? 0) <= 160
+  && shots.value.every(s => (s.plain || (s.title.length <= 80 && (s.text?.length ?? 0) <= 160))
     && shotComposition(s).length <= 200 && focusValid(s.focus)))
 const canAnalyze = computed(() => !!source.value && enabledRoles.value.size > 0 && !active.value && !analyzing.value && !loading.value)
 const canSubmit = computed(() => !!source.value && planValid.value && description.value.length <= 1000
@@ -74,7 +77,7 @@ function shotsOf(brief: ImageBrief): EditableShot[] {
     const manual = !s.focus && imageRole(s.role)?.closeup && composition.startsWith(subjectPrefix)
     const [first, ...rest] = composition.split('\n')
     return {role: s.role, title: s.title ?? '', text: s.text ?? '',
-      manualSubject: manual ? first.slice(subjectPrefix.length) : '',
+      plain: !s.title && !s.text, manualFocus: !!s.focus, manualSubject: manual ? first.slice(subjectPrefix.length) : '',
       composition: manual ? rest.join('\n') : composition, focus: s.focus ?? null,
       factIds: s.factIds ?? (s.facts ?? []).map(f => String(f.id))}
   })
@@ -105,7 +108,7 @@ function clearTask() {
 /** Clears what the analysis filled in; the selected modules survive a change of photo. */
 function resetAnalysis(keepModules = false) {
   description.value = ''
-  shots.value = keepModules ? shots.value.map(s => ({role: s.role, title: '', text: '', factIds: [], composition: '', focus: null})) : []
+  shots.value = keepModules ? shots.value.map(s => ({role: s.role, plain: s.plain, title: '', text: '', factIds: [], composition: '', focus: null})) : []
   analysisModel.value = ''
   compositionHint.value = ''
   analysisError.value = ''
@@ -167,8 +170,12 @@ async function analyze() {
     compositionHint.value = result.composition
     analysisModel.value = result.model
     // The plan comes back with one shot per selected module, in the order they were selected.
-    shots.value = result.shots.map(s => ({...s, text: s.text ?? '', composition: s.composition ?? '',
-      focus: s.focus ?? null, factIds: [...(s.factIds ?? [])]}))
+    shots.value = shots.value.map(current => {
+      const plan = result.shots.find(s => s.role === current.role)
+      if (!plan) return current
+      return {...current, ...plan, title: current.plain ? '' : plan.title, text: current.plain ? '' : plan.text ?? '',
+        composition: plan.composition ?? '', focus: current.manualFocus || current.manualSubject ? current.focus : plan.focus ?? null}
+    })
   } catch (e) { if (id === assetId.value) analysisError.value = message(e, '原图分析暂时不可用，可手动填写商品描述和出图方案。') }
   finally { analyzing.value = false }
 }
@@ -178,7 +185,7 @@ function toggleRole(role: ImageRole) {
   if (active.value) return
   const index = shots.value.findIndex(s => s.role === role)
   if (index >= 0) shots.value.splice(index, 1)
-  else if (shots.value.length < MAX_SHOTS) shots.value.push({role, title: '', text: '', factIds: [], composition: '', focus: null})
+  else if (shots.value.length < MAX_SHOTS) shots.value.push({role, plain: role === 'MAIN' || role === 'DETAIL', title: '', text: '', factIds: [], composition: '', focus: null})
 }
 /** Composition tags append or remove a short requirement in the shot's composition field. */
 function toggleCompositionTag(shot: ImagePlanShot, tag: string) {
@@ -228,15 +235,21 @@ async function submit() {
     const created = await generationApi.createTask({productId: productId.value, mode: 'IMAGE_ONLY',
       copyTone: 'PROFESSIONAL', imageRatio: 'SQUARE_1_1', referenceAssetId: assetId.value,
       imageDescription: description.value.trim(),
-      imageShots: shots.value.map(s => ({role: s.role, title: s.title.trim(), text: s.text.trim(),
+      imageShots: shots.value.map(s => ({role: s.role, title: s.plain ? '' : s.title.trim(), text: s.plain ? '' : s.text.trim(),
         confirmedFactIds: s.factIds, composition: shotComposition(s),
         focus: s.focus && imageRole(s.role)?.closeup ? {box: [...s.focus.box], subject: s.focus.subject.trim()} : null}))})
     task.value = null
-    await router.replace({query: {...route.query, taskId: created.taskId}})
+    taskId.value = created.taskId
+    if (route.path === workbenchPath && route.query.taskId) await router.replace({query: {...route.query, taskId: created.taskId}})
     await refresh(created.taskId)
   } catch (e) { taskError.value = message(e, '创建图片任务失败。') }
   finally { submitting.value = false }
 }
+watch(() => route.query.taskId, id => {
+  if (route.path === workbenchPath && typeof id === 'string' && id !== taskId.value) {
+    void refresh(id)
+  }
+})
 onMounted(() => {
   void searchProducts()
   if (typeof route.query.taskId === 'string') void refresh(route.query.taskId)
@@ -268,7 +281,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
             <button v-for="r in imageRoles" :key="r.key" type="button" class="tag" :class="{on: enabledRoles.has(r.key)}"
                     :disabled="active" :title="r.hint" :aria-pressed="enabledRoles.has(r.key)" @click="toggleRole(r.key)">{{ r.name }}</button>
           </div>
-          <p class="hint">已选 {{ shots.length }}/{{ MAX_SHOTS }} 个模块，每个模块生成 1 张图；选好后点下面的 AI 分析，为每个模块填好描述。核心卖点、细节特写、成分材质会自动框出要放大的局部。</p>
+          <p class="hint">已选 {{ shots.length }}/{{ MAX_SHOTS }} 个模块，每个模块生成 1 张图；选好后点下面的 AI 分析，为每个模块填好描述。细节特写可自动选择部位，也可手动框选。</p>
 
           <h2><span class="step">3</span>商品描述与出图方案</h2>
           <div class="analysis-row">
@@ -311,8 +324,8 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
               </div>
               <ManualFocusPicker v-if="source && imageRole(shot.role)?.closeup" :key="source.assetId" :src="source.fileUrl"
                                  :focus="shot.focus" :subject="shot.manualSubject" :disabled="active || analyzing"
-                                 @whole="shot.manualSubject = shot.focus?.subject; shot.focus = null"
-                                 @select="shot.focus = $event" />
+                                 @whole="shot.manualSubject = shot.focus?.subject; shot.focus = null; shot.manualFocus = true"
+                                 @select="shot.focus = $event; shot.manualFocus = true" />
               <textarea v-model="shot.composition" rows="2" maxlength="200" :disabled="active" aria-label="画面要求"
                         :placeholder="imageRole(shot.role)?.closeup ? '光线、景深、背景，例如：侧光微距，深色磨砂背景，浅景深' : '场景、视角、光线、背景，例如：木桌一角，早晨的窗光'"></textarea>
               <small v-if="shotComposition(shot).length > 200" class="warn">局部描述与画面要求合计过长，请缩短 {{ shotComposition(shot).length - 200 }} 个字。</small>
@@ -323,61 +336,67 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
             </section>
 
             <section class="brief-section typeset">
-              <h3>图中文字 <small>下面写的内容会原样印在图片上</small></h3>
+              <label><input type="checkbox" v-model="shot.plain" :disabled="active"> 生成纯图（无标题和正文）</label>
+              <template v-if="!shot.plain">
+              <h3>图中文字 <small>标题与正文均可留空</small></h3>
               <label :for="`img-title-${shot.role}`">图上标题</label>
               <input :id="`img-title-${shot.role}`" v-model="shot.title" class="shot-title" maxlength="80" :disabled="active" placeholder="印在图片下方的标题">
               <label :for="`img-text-${shot.role}`">图上正文 <span class="hint">每行一句，只能来自已确认的卖点</span></label>
               <textarea :id="`img-text-${shot.role}`" v-model="shot.text" rows="2" maxlength="160" :disabled="active"
-                        placeholder="留空则图上只有标题"></textarea>
+                        placeholder="可选，每行一句"></textarea>
               <p v-if="looksLikeRequirement(shot.text)" class="warn">这段话像是出图要求，但它会被印在图片上；想调整画面请改上面的「画面要求」，想改风格请点标签。</p>
               <div v-if="facts.length" class="tag-row" role="group" aria-label="可用的已确认卖点">
                 <button v-for="f in facts" :key="f.id" type="button" class="tag" :disabled="active"
                         :class="{on: shot.factIds.includes(String(f.id))}" :aria-pressed="shot.factIds.includes(String(f.id))"
                         @click="toggleFact(shot, String(f.id))">{{ f.name }}</button>
               </div>
+              </template>
             </section>
           </div>
           <p v-if="compositionHint && shots.length" class="notice">整体构图建议：{{ compositionHint }}</p>
-          <p v-if="shots.length && !planValid" class="notice">每张图都需要 1 至 80 字的标题，图中文字不超过 160 字；框选的特写部位需要一个名称。</p>
+          <p v-if="shots.length && !planValid" class="notice">标题不超过 80 字，图中文字不超过 160 字；框选的特写部位需要一个名称。</p>
         </template>
         <div class="submit-row">
           <el-button type="primary" :disabled="!canSubmit" :loading="submitting" @click="submit"><Sparkles :size="15" />{{ taskId ? '重新生成' : '开始生成' }}{{ shots.length ? ` ${shots.length} 张` : '' }}</el-button>
         </div>
       </section>
-      <section class="panel preview" aria-live="polite">
-        <div class="preview-head">
-          <h2>{{ taskId ? '生成结果' : '效果图预览' }}</h2>
-          <span v-if="analyzing" class="pill">AI 分析中</span>
-          <span v-else-if="checking" class="pill">生成中</span>
-          <span v-else-if="preview.length" class="pill muted">共 {{ preview.length }} 张</span>
-        </div>
-        <template v-if="taskId">
-          <router-link :to="{name:'tasks',query:{taskId}}">在任务中心查看 · {{ taskId }}</router-link>
-          <p v-if="taskError" role="alert">{{ taskError }} <el-button v-if="taskId" link @click="refresh()">重新查询</el-button></p>
-          <p v-if="checking">{{ task?.stage || '任务已提交' }}</p>
-          <p v-if="task?.error" role="alert">{{ task.error.message }}</p>
-          <ProductImageResults v-if="task" :task="task" @retried="refresh"/>
-          <el-button v-if="!checking" link @click="clearTask">返回出图方案</el-button>
-        </template>
-        <template v-else>
-          <div v-if="preview.length" class="slots">
-            <div v-for="(shot, index) in preview" :key="index" class="slot" :class="{portrait: shot.role !== 'MAIN'}">
-              <ImageIcon :size="28" />
-              <strong>第 {{ index + 1 }} 张 · {{ imageRole(shot.role)?.name ?? shot.role }}</strong>
-              <span>{{ shot.title || '待填写标题' }}</span>
-              <small>生成后在这里展示</small>
-            </div>
+      <div class="preview-column">
+        <section class="panel preview" aria-live="polite">
+          <div class="preview-head">
+            <h2>{{ taskId ? '生成结果' : '效果图预览' }}</h2>
+            <span v-if="analyzing" class="pill">AI 分析中</span>
+            <span v-else-if="checking" class="pill">生成中</span>
+            <span v-else-if="preview.length" class="pill muted">共 {{ preview.length }} 张</span>
           </div>
-          <div v-else class="empty"><ImageIcon :size="32"/><p>上传商品图并点击「AI 分析」，确认出图方案后开始生成，<br>生成的图片会显示在这里。</p></div>
-        </template>
-      </section>
+          <template v-if="taskId">
+            <router-link :to="{name:'tasks',query:{taskId}}">在任务中心查看 · {{ taskId }}</router-link>
+            <p v-if="taskError" role="alert">{{ taskError }} <el-button v-if="taskId" link @click="refresh()">重新查询</el-button></p>
+            <p v-if="checking">{{ task?.stage || '任务已提交' }}</p>
+            <p v-if="task?.error" role="alert">{{ task.error.message }}</p>
+            <ProductImageResults v-if="task" :task="task" @retried="refresh"/>
+            <el-button v-if="!checking" link @click="clearTask">返回出图方案</el-button>
+          </template>
+          <template v-else>
+            <div v-if="preview.length" class="slots">
+              <div v-for="(shot, index) in preview" :key="index" class="slot" :class="{portrait: shot.role !== 'MAIN'}">
+                <ImageIcon :size="28" />
+                <strong>第 {{ index + 1 }} 张 · {{ imageRole(shot.role)?.name ?? shot.role }}</strong>
+                <span>{{ ('plain' in shot && shot.plain) || (!shot.title && !shot.text) ? '纯图' : shot.title || shot.text }}</span>
+                <small>生成后在这里展示</small>
+              </div>
+            </div>
+            <div v-else class="empty"><ImageIcon :size="32"/><p>上传商品图并点击「AI 分析」，确认出图方案后开始生成，<br>生成的图片会显示在这里。</p></div>
+          </template>
+        </section>
+        <ProductAssetLibrary v-model="productId" :products="products" :disabled="active" :revision="task?.updatedAt" @selected="p => { if (!products.some(item => item.id === p.id)) products.push(p) }" />
+      </div>
     </div>
-    <ProductAssetLibrary v-model="productId" :products="products" :disabled="active" :revision="task?.updatedAt" @selected="p => { if (!products.some(item => item.id === p.id)) products.push(p) }" />
   </main>
 </template>
 <style scoped>
 .workbench{max-width:1280px;margin:auto}h1{font-size:26px;margin:0 0 22px}
 .columns{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.15fr);gap:20px;align-items:start}
+.preview-column{min-width:0}
 .panel{background:#fff;border:1px solid #dfe3ea;border-radius:12px;padding:22px;min-width:0}
 h2{margin:0;font-size:17px;display:flex;align-items:center;gap:8px}.inputs{display:grid;gap:10px}.inputs h2:not(:first-child){margin-top:14px}
 .step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#5044b7;color:#fff;font-size:12px;font-weight:700}

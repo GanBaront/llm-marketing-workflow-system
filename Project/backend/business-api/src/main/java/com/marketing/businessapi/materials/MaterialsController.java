@@ -31,7 +31,7 @@ public class MaterialsController {
     public record Update(String name,String tags,String productId,String campaignId,String status) {}
     @GetMapping public Page list(@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="ALL") String status,@RequestParam(defaultValue="") String productId,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int pageSize) {
         if(page<1||pageSize<1||pageSize>100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"分页参数无效");
-        String filter=" WHERE a.status NOT IN ('WORKFLOW_INPUT','WORKFLOW_PREVIEW') AND (?='' OR a.name LIKE CONCAT('%',?,'%')) AND (?='ALL' OR a.status=?) AND (?='' OR a.product_id=?)";
+        String filter=" WHERE a.status IN ('ACTIVE','INACTIVE') AND (?='' OR a.name LIKE CONCAT('%',?,'%')) AND (?='ALL' OR a.status=?) AND (?='' OR a.product_id=?)";
         Long total=jdbc.queryForObject("SELECT COUNT(*) FROM marketing_assets a"+filter,Long.class,keyword,keyword,status,status,productId,productId);
         var items=jdbc.query("SELECT asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') created_at FROM marketing_assets a"+filter+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->new Asset(rs.getString("asset_id"),rs.getString("name"),rs.getString("media_type"),rs.getString("mime_type"),"/api/v1/materials/"+rs.getString("asset_id")+"/file",rs.getLong("file_size"),rs.getString("tags"),rs.getString("product_id"),rs.getString("campaign_id"),rs.getString("status"),rs.getString("created_at")),keyword,keyword,status,status,productId,productId,pageSize,(page-1)*pageSize);
         return new Page(items,page,pageSize,total==null?0:total);
@@ -50,7 +50,10 @@ public class MaterialsController {
         return jdbc.queryForObject("SELECT asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') created_at FROM marketing_assets WHERE asset_id=?",(rs,n)->new Asset(id,rs.getString("name"),"IMAGE",mime,"/api/v1/materials/"+id+"/file",file.getSize(),tags,productId,campaignId,rs.getString("status"),rs.getString("created_at")),id);
     }
     @GetMapping("/{id}/file") public ResponseEntity<byte[]> file(@PathVariable String id) {
-        String path=jdbc.queryForObject("SELECT file_path FROM marketing_assets WHERE asset_id=?",String.class,id);
+        var paths = jdbc.queryForList("SELECT IF(status='DELETED',NULL,file_path) FROM marketing_assets WHERE asset_id=?", String.class, id);
+        if (paths.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
+        String path = paths.getFirst();
+        if (path == null) throw new ResponseStatusException(HttpStatus.GONE,"素材已删除");
         Path file=root.resolve(path).normalize(); if(!file.startsWith(root)||!Files.exists(file)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材文件不存在");
         try { String mime=Files.probeContentType(file); return ResponseEntity.ok().contentType(MediaType.parseMediaType(mime==null?"application/octet-stream":mime)).body(Files.readAllBytes(file)); }
         catch(Exception e){ throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件读取失败"); }
@@ -58,27 +61,22 @@ public class MaterialsController {
     @PutMapping("/{id}") public void update(@PathVariable String id,@RequestBody Update update) {
         if(update.name()==null||update.name().isBlank()||!List.of("ACTIVE","INACTIVE").contains(update.status())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"素材名称或状态无效");
         validateTags(update.tags());
-        int n=jdbc.update("UPDATE marketing_assets SET name=?,tags=?,product_id=?,campaign_id=?,status=? WHERE asset_id=?",update.name().trim(),update.tags(),update.productId(),update.campaignId(),update.status(),id);
+        int n=jdbc.update("UPDATE marketing_assets SET name=?,tags=?,product_id=?,campaign_id=?,status=? WHERE asset_id=? AND status<>'DELETED'",update.name().trim(),update.tags(),update.productId(),update.campaignId(),update.status(),id);
         if(n==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
     }
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
-        String stored=jdbc.query("SELECT file_path FROM marketing_assets WHERE asset_id=?",rs->rs.next()?rs.getString(1):null,id);
-        if(stored==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
-        Path file=root.resolve(stored).normalize();
-        if(!file.startsWith(root)) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件路径无效");
-        Long linked = jdbc.queryForObject("SELECT COUNT(*) FROM generation_candidates WHERE image_url=?",
-                Long.class, "/api/v1/materials/" + id + "/file");
-        if (linked != null && linked > 0)
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"素材已被任务引用，可停用并保留历史记录。");
-        int removed;
-        try { removed=jdbc.update("DELETE FROM marketing_assets WHERE asset_id=?",id); }
-        catch (org.springframework.dao.DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"素材已被任务引用，可停用并保留历史记录。");
-        }
-        if(removed==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
-        try { Files.deleteIfExists(file); }
-        catch(Exception e) { throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材记录已删除，但文件清理失败，请检查存储目录"); }
+        var paths = jdbc.queryForList("SELECT file_path FROM marketing_assets WHERE asset_id=? AND status<>'DELETED' FOR UPDATE", String.class, id);
+        if (paths.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
+        Path file = root.resolve(paths.getFirst()).normalize();
+        if (!root.equals(file.getParent())) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件路径无效");
+        String url = "/api/v1/materials/" + id + "/file";
+        jdbc.update("UPDATE products SET image_url=NULL WHERE image_url=?", url);
+        jdbc.update("UPDATE generation_candidates SET image_url=NULL WHERE image_url=?", url);
+        // Historical image inputs and outputs keep their foreign keys, even after their file is gone.
+        jdbc.update("UPDATE marketing_assets SET status='DELETED' WHERE asset_id=?", id);
+        MaterialFiles.removeOnCommit(file);
     }
     private void validateTags(String tags) {
         try { if(tags==null||!json.readTree(tags).isArray()) throw new IllegalArgumentException(); }

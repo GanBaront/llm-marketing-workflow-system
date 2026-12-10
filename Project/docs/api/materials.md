@@ -9,6 +9,6 @@
 - `GET /api/v1/materials/{assetId}/file`：读取图片预览。
 - `PUT /api/v1/materials/{assetId}`：更新名称、标签、商品/活動關联和状态。
 
-`DELETE /api/v1/materials/{assetId}` 可删除未引用的素材。图片任务使用的原图和已保存的成图受外键保护，删除会返回 `409`。可停用素材，历史任务仍可加载原文件。
+`DELETE /api/v1/materials/{assetId}` 永久移除素材文件及其列表项。历史任务保留，访问已删文件返回 `410`，任务中心显示「素材已删除」。
 
 先应用[素材表迁移](../../database/migrations/2026-11-09-marketing-assets.sql)，再应用[图片任务迁移](../../database/migrations/2026-11-28-product-images.sql)。以 `APP_STORAGE_DIR` 记录的位置备份文件，同时备份数据库中的素材关联。
