@@ -1,6 +1,6 @@
 """
 文件职责：FastAPI 应用与全部内部 HTTP 端点的定义。
-主要内容：app 暴露 /health 与 /internal/v1/generation/* 系列端点（文案 copy、商品图 product-image、图片分析 image-analysis、去水印 watermark-erase、精修 product-retouch、抠图 cutout、爆款复刻 remix/remix-parse）；中间件按端点限制请求体大小；require_internal_token 用 AI_INTERNAL_TOKEN 做 HMAC 常量时间比较认证；ImageProblem 异常统一转为 422 响应。
+主要内容：app 暴露 /health 与 /internal/v1/generation/* 系列端点（文案 copy、商品图 product-image、图片分析 image-analysis、去水印 watermark-erase、精修 product-retouch、抠图 cutout、参考样式 remix/remix-parse）；中间件按端点限制请求体大小；require_internal_token 用 AI_INTERNAL_TOKEN 做 HMAC 常量时间比较认证；ImageProblem 异常统一转为 422 响应。
 """
 import hmac
 import os
@@ -36,6 +36,16 @@ def require_internal_token(x_internal_token: str | None = Header(default=None)) 
         raise HTTPException(status_code=503, detail="AI 服务内部认证尚未配置")
     if not x_internal_token or not hmac.compare_digest(expected, x_internal_token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未授权的内部请求")
+
+
+@app.get("/internal/v1/models", dependencies=[Depends(require_internal_token)])
+def models() -> dict:
+    from .model_usage import snapshot
+    from .bailian_images import IMAGE_MODEL
+    from .chat_models import DEFAULT_VISION_MODEL
+    return {"calls": snapshot(), "copy": os.getenv("OPENAI_MODEL", "").strip(),
+            "image": IMAGE_MODEL,
+            "vision": os.getenv("DASHSCOPE_VISION_MODEL", "").strip() or DEFAULT_VISION_MODEL}
 
 
 @app.get("/health")

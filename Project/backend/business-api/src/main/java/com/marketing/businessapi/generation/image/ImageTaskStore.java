@@ -4,6 +4,7 @@
  */
 package com.marketing.businessapi.generation.image;
 
+import com.marketing.businessapi.materials.ImageFormat;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.generation.GenerationModels.*;
@@ -179,7 +180,7 @@ public class ImageTaskStore {
                 String.class, id).isEmpty()) throw invalid("任务已取消或删除");
         String caption = brief.shotsOrEmpty().stream().filter(shot -> shot.role() == role).map(Shot::title)
                 .findFirst().orElse(role.label);
-        String asset = writeAsset(brief.productId(), caption + " · " + role.label, output.jpeg(), false, id.startsWith("wf_"));
+        String asset = writeAsset(brief.productId(), caption + " · " + role.label, output.jpeg(), id.startsWith("wf_"));
         jdbc.update("""
                 INSERT INTO generation_image_outputs(task_id,image_role,asset_id,model,duration_ms,width_px,height_px)
                 VALUES(?,?,?,?,?,?,?)
@@ -189,7 +190,7 @@ public class ImageTaskStore {
     @Transactional
     public String saveReplica(Role role, Rendered output) {
         String id = "gen_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        String title = role == Role.MAIN ? "爆款复刻主图" : "爆款复刻详情图";
+        String title = role == Role.MAIN ? "参考样式主图" : "参考样式详情图";
         String asset = writeAsset(null, title, output);
         var candidate = new Candidate(id + "_image", title, "", List.of(), fileUrl(asset), null);
         var result = new GenerationResult(List.of(candidate), List.of());
@@ -211,7 +212,7 @@ public class ImageTaskStore {
         for (ToolOutput output : outputs) {
             byte[] bytes = java.util.Base64.getDecoder().decode(output.base64());
             if (bytes.length == 0) throw new IllegalArgumentException("生成图片为空");
-            String asset = writeAsset(productId, output.title(), bytes, output.png(), id.startsWith("wf_"));
+            String asset = writeAsset(productId, output.title(), bytes, id.startsWith("wf_"));
             jdbc.update("""
                     INSERT INTO generation_candidates(candidate_id,task_id,sort_order,copy_title,copy_body,hashtags,image_url)
                     VALUES(?,?,?,?,?,JSON_ARRAY(),?)
@@ -220,16 +221,18 @@ public class ImageTaskStore {
     }
 
     private String writeAsset(String productId, String title, Rendered output) {
-        return writeAsset(productId, title, output.jpeg(), false, false);
+        return writeAsset(productId, title, output.jpeg(), false);
     }
 
-    private String writeAsset(String productId, String title, byte[] bytes, boolean png, boolean preview) {
+    private String writeAsset(String productId, String title, byte[] bytes, boolean preview) {
+        var format = ImageFormat.detect(bytes);
+        if (format == null) throw new IllegalArgumentException("无法识别生成图片格式");
         String asset = "ast_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        Path target = materials.resolve(asset + (png ? ".png" : ".jpg"));
+        Path target = materials.resolve(asset + "." + format.extension());
         jdbc.update("""
                 INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,status)
                 VALUES(?,?,'IMAGE',?,?,?,JSON_ARRAY('AI生成'),?,?)
-                """, asset, title, png ? "image/png" : "image/jpeg", target.getFileName().toString(), bytes.length, productId, preview ? "WORKFLOW_PREVIEW" : "ACTIVE");
+                """, asset, title, format.mime(), target.getFileName().toString(), bytes.length, productId, preview ? "WORKFLOW_PREVIEW" : "ACTIVE");
         try {
             Files.createDirectories(materials);
             Files.createFile(target);

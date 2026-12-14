@@ -1,5 +1,5 @@
 """
-测试目标：remix.py 爆款复刻与商品链接解析。覆盖：STYLE/FAITHFUL 复刻模式的提示词、详情图画布比例与画布覆盖、商品图数量校验、无法解码参考图与缺少成图地址的报错；链接解析的图片提取与实体解码、动态站点浏览器渲染兜底与真窗口重试、不可信渲染不污染可信候选池、装饰素材过滤与商品 CDN 优先、内嵌 JSON 与接口响应按商品 id 归属、评论区/推荐位排除、扫码登录等待、下载缩放去重与内网地址拒绝。
+测试目标：remix.py 参考样式与商品链接解析。覆盖：STYLE/FAITHFUL 参考模式的提示词、详情图画布比例与画布覆盖、商品图数量校验、无法解码参考图与缺少成图地址的报错；链接解析的图片提取与实体解码、动态站点浏览器渲染兜底与真窗口重试、不可信渲染不污染可信候选池、装饰素材过滤与商品 CDN 优先、内嵌 JSON 与接口响应按商品 id 归属、评论区/推荐位排除、扫码登录等待、下载缩放去重与内网地址拒绝。
 """
 import base64
 import io
@@ -47,7 +47,7 @@ class RemixGenerateTests(unittest.TestCase):
         self.assertEqual("1328x1328", body["size"])
         prompt = body["prompt"]
         for expected in ("图1是参考商品图", "图2是我的商品实拍图", "不要照搬参考图中的商品", "色系、背景和道具",
-                         "必须与实拍图完全一致", "统一复刻要求：配色改为品牌蓝", "电商主图"):
+                         "必须与实拍图完全一致", "统一生成要求：配色改为品牌蓝", "电商主图"):
             self.assertIn(expected, prompt)
         self.assertEqual(["变形的商品", "模糊", "低画质"], body["negative_prompt"].split(", ")[:3])
         # Two inputs go to the model as an array of data URLs.
@@ -62,7 +62,7 @@ class RemixGenerateTests(unittest.TestCase):
              patch.object(bailian_images, "fetch_result", return_value=self.result_bytes):
             remix.remix(remix_request(mode="FAITHFUL", products=[jpeg_base64() for _ in range(5)]))
         prompt = call.call_args.args[1]["prompt"]
-        for expected in ("高度复刻", "版面结构、元素层次和画面氛围尽量贴近参考图", "图2到图6", "不得残留"):
+        for expected in ("布局参考", "版面结构、元素层次和画面氛围尽量贴近参考图", "图2到图6", "保留文字", "无文案时不添加文字", "不得残留"):
             self.assertIn(expected, prompt)
         self.assertEqual(6, len(call.call_args.args[1]["image"]))
 

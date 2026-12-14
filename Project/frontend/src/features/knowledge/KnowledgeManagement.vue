@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute as useNoticeRoute } from 'vue-router'
+import { watch as watchNotice } from 'vue'
 // 组件职责：类别知识库管理页，以表格分页展示各品类文案指引资料，支持按标题关键词、类别、修订状态筛选，并显示当前账号的资料权限说明。
 // 主要交互：筛选与分页查询（带过期请求丢弃）、点击标题或新建按钮打开 KnowledgeDrawer 抽屉进行编辑与流转。
 import { onMounted, ref } from 'vue'
@@ -44,6 +46,8 @@ async function load() {
 }
 function search() { page.value = 1; void load() }
 onMounted(load)
+const noticeRoute=useNoticeRoute()
+watchNotice(()=>noticeRoute.query.article,id=>{ if(typeof id==='string') drawer.value={id} },{immediate:true})
 </script>
 
 <template>

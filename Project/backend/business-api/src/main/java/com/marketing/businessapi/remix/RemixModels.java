@@ -1,6 +1,6 @@
 /*
- * 文件职责：爆款复刻模块的数据模型定义。
- * 主要内容：包含链接解析请求 ParseLinkRequest、解析出的参考图列表 ParsedImages/ParsedImage、复刻任务请求 RemixRequest（复刻程度/类型/画幅/统一要求）及复刻结果 ReplicaPhoto 等 record。
+ * 文件职责：参考样式模块的数据模型定义。
+ * 主要内容：包含链接解析请求 ParseLinkRequest、解析出的参考图列表 ParsedImages/ParsedImage、生成任务请求 RemixRequest（参考方式/类型/画幅/统一要求）及生成结果 ReplicaPhoto 等 record。
  */
 package com.marketing.businessapi.remix;
 

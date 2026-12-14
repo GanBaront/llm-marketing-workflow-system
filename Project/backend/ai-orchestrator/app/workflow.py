@@ -130,6 +130,8 @@ def run_copy_workflow(request: CopyGenerationRequest, model_factory=create_chat_
             options["timeout"] = min(remaining, getattr(model, "request_timeout", None) or remaining)
         try:
             messages = [SystemMessage(content=system), HumanMessage(content=compact_json(payload))]
+            from .model_usage import count_call
+            count_call("copy")
             response = model.invoke(messages, **options)
             candidate = CopyCandidate.model_validate(json.loads(_response_text(response)))
         except Exception as error:

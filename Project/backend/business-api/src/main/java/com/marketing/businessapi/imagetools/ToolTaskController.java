@@ -71,7 +71,7 @@ public class ToolTaskController {
             RemixController.validate(request);
             return new ToolTaskService.Job("REMIX", () -> {
                 var result = remix.generate(request);
-                String title = "MAIN".equals(request.kind()) ? "爆款复刻主图" : "爆款复刻详情图";
+                String title = "MAIN".equals(request.kind()) ? "参考样式主图" : "参考样式详情图";
                 String description = result.width() + " × " + result.height() + " · " + result.model();
                 return List.of(new ToolOutput(title, result.jpeg(), false, description));
             });

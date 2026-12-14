@@ -8,6 +8,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/workspace' },
+    { path: '/settings', component: () => import('../../features/settings/SettingsPage.vue'), meta: { title: '系统设置', section: '工作空间' } },
     { path: '/workspace', component: () => import('../../features/studio/WorkspaceHome.vue'), meta: { title: '创作工作空间' } },
     { path: '/login', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'login' } },
     { path: '/register', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'register' } },

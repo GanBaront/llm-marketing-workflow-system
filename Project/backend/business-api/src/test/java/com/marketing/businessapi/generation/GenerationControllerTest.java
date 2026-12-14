@@ -35,6 +35,18 @@ class GenerationControllerTest {
     @MockitoBean ImageTaskService images;
 
     @Test
+    void copyRequirementsAllowTwoThousandAndReportActualLength() throws Exception {
+        String body = """
+                {"productId":"p","mode":"TEXT_ONLY","copyTone":"PROFESSIONAL","imageRatio":"SQUARE_1_1","requirements":"%s"}
+                """;
+        mockMvc.perform(post("/api/v1/generation-tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted("文".repeat(2000)))).andExpect(status().isAccepted());
+        mockMvc.perform(post("/api/v1/generation-tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted("文".repeat(2001)))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("宣传文案要求共 2001 字，最多 2000 字，请精简品类指引或提示词"));
+    }
+
+    @Test
     void createsQueuedTextTaskAndReturnsQueryableStatus() throws Exception {
         OffsetDateTime createdAt = OffsetDateTime.parse("2026-11-04T10:00:00+08:00");
         when(service.createTask(any())).thenReturn(new CreateTaskResponse("gen_123", TaskStatus.QUEUED, createdAt));

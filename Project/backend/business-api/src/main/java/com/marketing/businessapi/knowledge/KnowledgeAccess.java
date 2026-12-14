@@ -29,7 +29,8 @@ public class KnowledgeAccess {
     public KnowledgeModels.Viewer viewer(String id) {
         if (id == null || id.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
         boolean admin = isAdministrator(id);
-        return new KnowledgeModels.Viewer(id, admin || reviewers.contains(id), admin || publishers.contains(id));
+        return new KnowledgeModels.Viewer(id, admin || administrators.permission(id,true,reviewers.contains(id)),
+                admin || administrators.permission(id,false,publishers.contains(id)));
     }
 
     boolean isAdministrator(String id) { return administrators.includes(id); }

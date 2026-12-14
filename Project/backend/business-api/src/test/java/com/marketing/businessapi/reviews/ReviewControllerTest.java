@@ -26,12 +26,20 @@ class ReviewControllerTest {
     @MockitoBean JdbcTemplate jdbc;
 
     @Test void listsPendingCandidateReviews() throws Exception {
-        when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
-        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), anyInt(), anyInt()))
+        when(jdbc.queryForObject(anyString(), eq(Long.class), eq(""), eq(""))).thenReturn(1L);
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), eq(""), eq(""), anyInt(), anyInt()))
                 .thenReturn(java.util.List.of(new ReviewController.ReviewItem("can_1","gen_1","Tea","Title","Body","[]","PENDING",null,java.time.LocalDateTime.now(),null,null)));
         mvc.perform(get("/api/v1/reviews"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].status").value("PENDING"));
+    }
+
+    @Test void notificationLinkScopesBothQueriesToTask() throws Exception {
+        mvc.perform(get("/api/v1/reviews").param("taskId","gen_1").param("status","ALL"))
+                .andExpect(status().isOk());
+        verify(jdbc).queryForObject(contains("t.task_id=?"),eq(Long.class),eq("gen_1"),eq("gen_1"));
+        verify(jdbc).query(contains("t.task_id=?"),any(org.springframework.jdbc.core.RowMapper.class),
+                eq("gen_1"),eq("gen_1"),eq(20),eq(0));
     }
 
     @Test void rejectsUnknownDecisionStatus() throws Exception {
@@ -57,13 +65,13 @@ class ReviewControllerTest {
     }
 
     @Test void approvedFilterUsesApprovedStatusForRowsAndCount() throws Exception {
-        when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(0L);
-        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), anyInt(), anyInt()))
+        when(jdbc.queryForObject(anyString(), eq(Long.class), eq(""), eq(""))).thenReturn(0L);
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), eq(""), eq(""), anyInt(), anyInt()))
                 .thenReturn(java.util.List.of());
         mvc.perform(get("/api/v1/reviews").param("status", "APPROVED"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
-        verify(jdbc).queryForObject(org.mockito.ArgumentMatchers.contains("COALESCE(r.status,'PENDING')='APPROVED'"), eq(Long.class));
+        verify(jdbc).queryForObject(org.mockito.ArgumentMatchers.contains("COALESCE(r.status,'PENDING')='APPROVED'"), eq(Long.class), eq(""), eq(""));
         verify(jdbc).query(org.mockito.ArgumentMatchers.contains("COALESCE(r.status,'PENDING')='APPROVED'"),
-                any(org.springframework.jdbc.core.RowMapper.class), anyInt(), anyInt());
+                any(org.springframework.jdbc.core.RowMapper.class), eq(""), eq(""), anyInt(), anyInt());
     }
 }

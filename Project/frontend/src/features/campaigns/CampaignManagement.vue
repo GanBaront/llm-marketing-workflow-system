@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute as useNoticeRoute } from 'vue-router'
+import { watch as watchNotice } from 'vue'
 // 组件职责：营销活动管理页，以表格分页展示活动列表，支持按关键词、商品、状态筛选，并承载新建/编辑弹窗与活动详情抽屉。
 // 主要交互：筛选与分页、打开编辑器对话框保存活动、查看详情抽屉、从活动跳转生成工作台发起文案创作。
 import { onMounted, ref } from 'vue'
@@ -47,12 +49,14 @@ async function loadProducts() {
 }
 
 function search() { page.value = 1; void load() }
-async function openDetail(campaign: Campaign) {
+async function openDetail(campaign: Pick<Campaign,'id'>) {
   try { selectedCampaign.value = await campaignApi.get(campaign.id); detailVisible.value = true }
   catch { ElMessage.error('活动详情加载失败') }
 }
 
 onMounted(() => { void Promise.all([load(), loadProducts()]) })
+const noticeRoute=useNoticeRoute()
+watchNotice(()=>noticeRoute.query.campaign,id=>{ if(typeof id==='string') void openDetail({id}) },{immediate:true})
 </script>
 
 <template>

@@ -97,7 +97,7 @@ class ImageTaskPersistenceIT {
         var detail = tasks.findById(id);
         assertEquals(TaskStatus.SUCCEEDED, detail.status());
         var output = detail.result().candidates().get(0);
-        assertEquals("爆款复刻详情图", output.copyTitle());
+        assertEquals("参考样式详情图", output.copyTitle());
         String file = jdbc.queryForObject("SELECT file_path FROM marketing_assets WHERE CONCAT('/api/v1/materials/',asset_id,'/file')=? AND product_id IS NULL",
                 String.class, output.imageUrl());
         assertArrayEquals(rendered.jpeg(), Files.readAllBytes(storage.resolve("materials").resolve(file)));

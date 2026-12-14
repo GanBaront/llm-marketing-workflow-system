@@ -3,9 +3,12 @@ import { computed, onMounted, onBeforeUnmount, nextTick, ref, shallowReactive, w
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { Undo2 } from 'lucide-vue-next'
 import { ElImageViewer, ElMessage } from 'element-plus'
+import { http } from '../../shared/api/http'
+import { pref } from '../settings/preferences'
+import { runSteps } from './runSteps'
 import RemixReference from './RemixReference.vue'
 import BoardCanvas from './BoardCanvas.vue'
-import { dependencies, detachStep, removeDisplayedImage, labels, output, source, type Result, type Step, type Run } from './model'
+import { dependencies, detachStep, removeDisplayedImage, labels, source, type Result, type Step, type Run } from './model'
 import { context, guidance, results, submit } from './execute'
 import { projects, message, type Project } from './projects'
 import { categoryLabel, categoryOptions, knowledgeApi } from '../../shared/api/knowledge'
@@ -16,7 +19,8 @@ import { waitForTool } from '../../shared/api/toolTasks'
 const route=useRoute(), project=ref<Project>(), selected=ref(''), error=ref(''), saving=ref(false), exclusive=ref(true)
 const active = shallowReactive(new Map<string, Promise<void>>())
 const busy = computed(() => exclusive.value || active.size > 0)
-const runningAll = ref(false)
+const batch = ref<Step[]>([])
+const hasRuns = computed(() => runnable.value.some(n => n.runs.length))
 const runnable = computed(() => project.value?.board.nodes.filter(n => !source(n.kind)) ?? [])
 const products=ref<ProductSummary[]>([]), assets=ref<Asset[]>([]), uploadInput=ref<HTMLInputElement>()
 const step=computed(()=>project.value?.board.nodes.find(n=>n.id===selected.value))
@@ -111,7 +115,7 @@ async function flush(){
   try{await pending}finally{pending=undefined;saving.value=false}
   if(saved!==snapshot())await flush()
 }
-function autoSave(){clearTimeout(timer);timer=setTimeout(()=>flush().catch(e=>error.value=message(e)),350)}
+function autoSave(){clearTimeout(timer);if(pref.autosave)timer=setTimeout(()=>flush().catch(e=>error.value=message(e)),pref.delay)}
 watch(()=>project.value?.board,autoSave,{deep:true})
 function unload(e:BeforeUnloadEvent){if(busy.value||saved!==snapshot()){e.preventDefault();e.returnValue=''}}
 onBeforeRouteLeave(async()=>{if(busy.value){ElMessage.warning('正在执行节点，请等待本次运行结束');return false}
@@ -150,7 +154,8 @@ const panelStyle=computed(()=>({
   left:'clamp(0px,'+point.value.x+'px,100% - var(--panel-width))',
   top:'min('+point.value.y+'px, max(0px, 100% - var(--panel-height)))'
 }))
-function showActions(node:Step,x:number,y:number){
+function showActions(node:Step,x:number,y:number,selection:Step[]=[]){
+  batch.value=selection.filter(n=>!source(n.kind))
   const box=workspace.value!.getBoundingClientRect()
   selected.value=node.id
   menuRun.value=latestResult.value
@@ -220,64 +225,50 @@ async function updateGuide(){
   exclusive.value=true
   try{n.text=await guidance(n.category)}catch(e){ElMessage.error(message(e))}finally{exclusive.value=false}
 }
-async function runAll() {
-  if (runningAll.value || exclusive.value) return
-  runningAll.value = true
-  try { await execute(runnable.value, true) }
-  finally { runningAll.value = false }
+function runAll() {
+  if (!busy.value && !hasRuns.value) void execute(runnable.value, true,'all')
 }
-async function execute(targets: Step[], includeDependencies: boolean) {
+function runBatch() {
+  panel.value=undefined
+  if (!batch.value.some(n=>active.has(n.id))) void execute(batch.value,false,'batch')
+}
+async function execute(targets: Step[], includeDependencies: boolean, scope='single') {
   const p = project.value
   if (!p || exclusive.value) return
-  const board = p.board
-  const requested = new Set(targets.map(node => node.id))
-  const byId = new Map(board.nodes.map(node => [node.id, node]))
-  const scheduled = new Map<string, Promise<void>>()
-
-  function schedule(node: Step): Promise<void> {
-    const existing = active.get(node.id) ?? scheduled.get(node.id)
-    if (existing) return existing
-    const work = Promise.resolve().then(async () => {
-      if (source(node.kind)) {
-        if (!output(node).length) throw new Error('请补充' + labels[node.kind])
-        return
-      }
-      await Promise.all(node.parents.map(id => schedule(byId.get(id)!)))
-      const ctx = context(board, node)
-      if (!requested.has(node.id)) {
-        const last = node.runs.filter(r => r.status === 'SUCCEEDED').at(-1)
-        if (output(node).length && last?.signature === ctx.signature) return
-        if (!includeDependencies) throw new Error('上游结果需要更新，请选择「运行到这里」')
-      }
-      await flush()
-      const created = await submit(board, node, p!.id)
-      history.value = []
-      node.runs.push({id:created.taskId,prompt:ctx.prompt,signature:ctx.signature,status:created.status,saved:false,results:[]})
-      const run = node.runs[node.runs.length - 1]
-      await flush()
-      await collect(run)
-      if (run.status !== 'SUCCEEDED') throw new Error(run.error || labels[node.kind] + '运行失败')
-    }).finally(() => active.delete(node.id))
-    scheduled.set(node.id, work)
-    active.set(node.id, work)
-    return work
+  const result = await runSteps(p.board, targets, includeDependencies, active, async (node, ctx) => {
+    const board = p.board
+    await flush()
+    const created = await submit(board, node, p.id)
+    history.value = []
+    node.runs.push({id:created.taskId,prompt:ctx.prompt,signature:ctx.signature,status:created.status,saved:false,results:[]})
+    const run = node.runs[node.runs.length - 1]
+    await flush()
+    await collect(run)
+    if (run.status !== 'SUCCEEDED') throw new Error(run.error || labels[node.kind] + '运行失败')
+  })
+  if (scope!=='single' || result.failed) {
+    try {
+      await http.post('/v1/notifications/workflow',{...result,scope,project:p.id,run:crypto.randomUUID()})
+    } catch { ElMessage.warning('运行结果已返回，消息提醒保存失败') }
   }
-  try {
-    for (const target of targets) dependencies(board, target)
-    const outcomes = await Promise.allSettled(targets.map(schedule))
-    const errors = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [message(outcome.reason)] : [])
-    if (errors.length) ElMessage.error([...new Set(errors)].join('；'))
-  } catch (e) { ElMessage.error(message(e)) }
 }
+watch(()=>route.query.node,async id=>{
+  if(typeof id!=='string')return
+  selected.value=id
+  await nextTick()
+  document.getElementById('step-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'})
+})
 </script>
 <template><section class="project-board"><router-link to="/workflows">← 我的项目</router-link><header><h1>{{project?.name||'项目画布'}}</h1>
-<div v-if="project" class="board-tools"><el-button :disabled="busy || !history.length" :icon="Undo2" title="撤销（Ctrl+Z）" @click="undo">撤销</el-button><el-button :disabled="exclusive || runningAll || !runnable.length || runnable.every(n=>active.has(n.id))" @click="runAll"><span class="play-icon" aria-hidden="true"></span>运行全部节点</el-button></div>
+<div v-if="project" class="board-tools"><el-button :disabled="busy || !history.length" :icon="Undo2" title="撤销（Ctrl+Z）" @click="undo">撤销</el-button><el-button :disabled="busy || hasRuns || !runnable.length" @click="runAll"><span class="play-icon" aria-hidden="true"></span>运行全部节点</el-button><small v-if="hasRuns">拖动框选节点，右键运行所选节点</small></div>
+<el-button v-if="!pref.autosave&&project" :disabled="busy||saving" @click="flush().then(()=>ElMessage.success('画布已保存')).catch(e=>ElMessage.error(message(e)))">保存画布</el-button>
 <small>{{saving?'正在保存…':busy?'正在处理…':''}}</small></header>
 <el-alert v-if="error" :title="error" type="error" :closable="false"/>
 <div v-if="project" ref="workspace" class="workspace"><BoardCanvas :board="project.board" :selected="selected" :locked="busy" :movable="!exclusive" :active-ids="active" @select="selected=$event.id" @before-edit="remember" @remove-image="removeImage" @preview="previewMaterial" @upload="upload" @actions="showActions"/>
 <div v-if="step && panel" class="node-panel" :class="{compact:panel==='menu'}" :style="panelStyle" @contextmenu.prevent>
 <header><strong>{{labels[step.kind]}}</strong><button aria-label="关闭节点菜单" @click="panel=undefined">×</button></header>
 <template v-if="panel==='menu'">
+<button v-if="batch.length" :disabled="exclusive || batch.some(n=>active.has(n.id))" @click="runBatch">运行所选节点（{{batch.length}}）</button>
 <button v-if="menuRun?.status==='SUCCEEDED' && menuRun.results.length" :disabled="busy || menuRun.saved!==false" @click="saveResult(menuRun)">{{menuRun.saved===false?'保存本次结果到素材管理':'本次结果已保存'}} · 第 {{step.runs.indexOf(menuRun)+1}} 次</button>
 <button @click="panel='settings'">节点设置</button>
 <template v-if="step.kind==='image'"><button :disabled="busy" @click="upload(step);panel=undefined">上传图片</button><button :disabled="busy" @click="chooseAsset">选择素材</button></template>
@@ -285,7 +276,7 @@ async function execute(targets: Step[], includeDependencies: boolean) {
 <button class="danger" :disabled="busy" @click="removeNode(step)">删除节点</button>
 </template>
 <template v-else-if="panel==='settings'"><label>关联商品</label><el-select :model-value="project.board.productId" @update:model-value="remember();project.board.productId=$event" filterable clearable :disabled="busy" placeholder="文案和商品图使用"><el-option v-for="p in products" :key="p.id" :value="p.id" :label="p.name"/></el-select>
-<RemixReference v-if="step.kind==='remix'" :key="step.id" :url="step.image?.url" :locked="busy" @change="setReference(step,$event)"/>
+<RemixReference v-if="step.kind==='remix'" :key="step.id" :url="step.image?.url" @preview="imagePreview={urls:[$event],index:0}" :locked="busy" @change="setReference(step,$event)"/>
 <label>{{step.kind==='remix'?'上游输入（图片用作商品图）':'上游输入'}}</label><el-select :model-value="step.parents" @update:model-value="remember();step.parents=$event" multiple :disabled="busy" placeholder="连接已有节点"><el-option v-for="n in available" :key="n.id" :value="n.id" :label="labels[n.kind]+' · '+(project.board.nodes.indexOf(n)+1)"/></el-select>
 <template v-if="step.kind==='category'"><label>选择品类</label><el-select :model-value="step.category" @update:model-value="remember();step.category=$event" :disabled="busy" @visible-change="refreshCategories" @change="step.text='';updateGuide()"><el-option v-for="key in categories" :key="key" :label="categoryLabel(key)" :value="key"/></el-select><el-button :disabled="busy" @click="remember();updateGuide()">读取已发布指引</el-button></template>
 <template v-if="!['image','cutout','retouch','watermark'].includes(step.kind)"><label>创作提示词</label><el-input :model-value="step.text" @focus="editingText=false" @update:model-value="editText(step,$event)" type="textarea" :rows="5" :disabled="busy"/></template>
@@ -299,14 +290,4 @@ async function execute(targets: Step[], includeDependencies: boolean) {
 <el-dialog :model-value="!!textPreview" title="文本预览" width="min(640px, 90vw)" append-to-body @close="textPreview=''"><pre class="preview-text">{{textPreview}}</pre></el-dialog>
 <input ref="uploadInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="fileChanged"/>
 </section></template>
-<style scoped>
-.preview-text{max-height:65vh;overflow:auto;overflow-wrap:anywhere}
-header{display:flex;align-items:center;gap:8px}.project-board{height:100%;display:flex;flex-direction:column}
-.project-board> a{align-self:flex-start}
-.workspace{position:relative;min-width:0;min-height:0;flex:1}
-:global(.main-content:has(> .project-board)){padding-bottom:0}
-.project-board>header{flex-wrap:wrap}.project-board h1{overflow-wrap:anywhere}.board-tools{display:flex;align-items:center}.board-tools button:enabled .play-icon{color:var(--el-color-primary)}.play-icon{width:0;height:0;margin-right:6px;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid currentColor}
-.node-panel{--panel-width:min(310px,100%);--panel-height:min(360px,100%);position:absolute;z-index:3;box-sizing:border-box;width:var(--panel-width);max-height:var(--panel-height);overflow:auto;padding:12px;background:#29292e;color:#eee;border:1px solid #505057;border-radius:10px;box-shadow:0 10px 32px #0006}
-.compact{--panel-width:min(184px,100%);--panel-height:min(260px,100%);padding:6px}
-.node-panel header{justify-content:space-between;font-size:13px;margin:2px 5px 6px;color:#cfccd7}.node-panel button{cursor:pointer}.node-panel>button,.node-panel header button{border:0;background:transparent;color:inherit;text-align:left}.node-panel>button{display:block;width:100%;padding:8px;border-radius:5px}.node-panel>button:hover,.node-panel>button:focus-visible{background:#404049}.node-panel>button.danger{color:#ffa4a4;border-top:1px solid #47464c}.node-panel button:disabled{opacity:.5}.node-panel label{display:block;margin:10px 0 5px;font-size:13px}.node-panel details{margin:10px 0}.node-panel img{width:100%}pre{white-space:pre-wrap;font:inherit}summary{cursor:pointer}.gallery{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gallery img{height:85px;object-fit:contain}.gallery button{overflow:hidden}
-</style>
+<style scoped src="./projectBoard.css"></style>

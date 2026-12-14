@@ -5,6 +5,8 @@
 package com.marketing.businessapi.common;
 
 import com.marketing.businessapi.generation.GenerationModels.ApiError;
+import com.marketing.businessapi.generation.GenerationModels.CreateTaskRequest;
+import static com.marketing.businessapi.generation.GenerationModels.COPY_REQUIREMENTS_LIMIT;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,7 +36,13 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException exception, HttpServletRequest request) {
-        return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "请求字段无效，请检查必填项和长度限制", traceId(request)));
+        String message = "请求字段无效，请检查必填项和长度限制";
+        if (exception.getBindingResult().getTarget() instanceof CreateTaskRequest task
+                && task.requirements() != null && task.requirements().length() > COPY_REQUIREMENTS_LIMIT) {
+            message = "宣传文案要求共 %d 字，最多 %d 字，请精简品类指引或提示词"
+                    .formatted(task.requirements().length(), COPY_REQUIREMENTS_LIMIT);
+        }
+        return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", message, traceId(request)));
     }
 
     private String traceId(HttpServletRequest request) {

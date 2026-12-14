@@ -78,7 +78,7 @@ class RemixControllerTest {
         mockMvc.perform(post("/api/v1/remix/generate").contentType(MediaType.APPLICATION_JSON)
                         .content(generateBody("STYLE", "MAIN", "AUTO")))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.message").value("复刻图保存失败，请检查存储和数据库。"));
+                .andExpect(jsonPath("$.message").value("生成图片保存失败，请检查存储和数据库。"));
     }
 
     @Test

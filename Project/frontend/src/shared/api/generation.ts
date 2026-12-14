@@ -3,6 +3,8 @@
 import { http } from './http'
 import type { ImageRole } from '../imageRoles'
 
+export const COPY_REQUIREMENTS_LIMIT = 2000
+
 export type GenerationMode = 'TEXT_ONLY' | 'IMAGE_ONLY' | 'TEXT_AND_IMAGE' | 'REMIX' | 'RETOUCH' | 'WATERMARK' | 'CUTOUT'
 export type CopyTone = 'FRESH_NATURAL' | 'PLAYFUL' | 'PROFESSIONAL' | 'WARM'
 export type ImageRatio = 'SQUARE_1_1' | 'PORTRAIT_3_4' | 'LANDSCAPE_16_9'

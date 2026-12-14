@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { retainWhileGenerating } from '../../shared/runningWorkbench'
 import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
+import { pref } from '../settings/preferences'
 import { cancelReplicas, submitReplicas, waitForTool } from '../../shared/api/toolTasks'
 import ProcessingPreview from "./ProcessingPreview.vue"
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -11,8 +12,8 @@ import {
 } from 'lucide-vue-next'
 import { remixApi, asDataUrl, type ParsedImage, type RemixCanvas, type RemixKind, type RemixMode } from '../../shared/api/remix'
 
-/** 爆款复刻工作台：第一步拿到参考图（导入链接解析或直接上传）并选择复刻类型，
- *  第二步上传自己的商品图，第三步设置复刻程度与要求，右侧逐张预览复刻结果并沉淀到资产库。 */
+/** 参考样式工作台：第一步拿到参考图（导入链接解析或直接上传）并选择出图类型，
+ *  第二步上传自己的商品图，第三步设置参考方式与要求，右侧逐张预览生成结果并沉淀到资产库。 */
 
 interface Photo {
   jpeg: string
@@ -46,9 +47,9 @@ const kind = ref<RemixKind>('MAIN')
 
 const parsedImages = computed(() => allParsedImages.value.filter(image => image.kind === kind.value))
 const products = ref<Photo[]>([])
-const mode = ref<RemixMode>('STYLE')
+const mode = ref<RemixMode>(pref.mode)
 const requirements = ref('')
-const canvas = ref<RemixCanvas>('AUTO')
+const canvas = ref<RemixCanvas>(pref.canvas)
 const advancedOpen = ref(false)
 
 const running = ref(false)
@@ -76,7 +77,7 @@ const activeItem = computed(() => runItems.value.find(item => item.id === active
   ?? library.value.find(item => item.id === activeId.value) ?? null)
 const runningStatus = computed(() => cancelRequested.value
   ? '正在等待当前一张完成，之后停止…'
-  : `正在复刻第 ${Math.min(runDone.value + 1, runTotal.value)} 张，共 ${runTotal.value} 张…`)
+  : `正在生成第 ${Math.min(runDone.value + 1, runTotal.value)} 张，共 ${runTotal.value} 张…`)
 const progressPercent = computed(() => (runTotal.value === 0 ? 0 : Math.round((runDone.value / runTotal.value) * 100)))
 
 /** 参考图上传与解析结果的选择共用一套数量规则；主图最多 5 张，详情页最多 12 张。 */
@@ -196,7 +197,7 @@ function toggleParsed(index: number) {
     return
   }
   if (selectedParsed.value.length >= maxReferences.value) {
-    ElMessage.info(`复刻${kind.value === 'MAIN' ? '主图' : '详情页'}最多选择 ${maxReferences.value} 张参考图`)
+    ElMessage.info(`生成${kind.value === 'MAIN' ? '主图' : '详情页'}最多选择 ${maxReferences.value} 张参考图`)
     return
   }
   selectedParsed.value.push(index)
@@ -262,8 +263,8 @@ async function startRemix() {
       runDone.value++
     }
     if (runItems.value.some(item => item.failed)) ElMessage.warning('部分图片生成失败，请在任务中心查看详情')
-    else if (cancelRequested.value) ElMessage.info('已停止复刻，已生成的结果保留在素材管理')
-    else ElMessage.success('复刻完成，可在任务中心和素材管理查看')
+    else if (cancelRequested.value) ElMessage.info('已停止生成，已生成的结果保留在素材管理')
+    else ElMessage.success('生成完成，可在任务中心和素材管理查看')
   } catch (error) {
     if (mounted) ElMessage.error(errorMessage(error, '请求失败，请到任务中心查看提交记录'))
   } finally { running.value = false }
@@ -271,7 +272,7 @@ async function startRemix() {
 
 function downloadName(item: ReplicaItem) {
   const order = library.value.length - library.value.indexOf(item)
-  return `爆款复刻-${order}.jpg`
+  return `参考样式-${order}.jpg`
 }
 
 onBeforeUnmount(() => { mounted = false })
@@ -282,7 +283,7 @@ onBeforeUnmount(() => { mounted = false })
     <div class="columns">
       <section class="config panel" :class="{ locked: running }">
         <div class="step">
-          <div class="step-head"><i>1</i><h2>复刻参考图</h2></div>
+          <div class="step-head"><i>1</i><h2>样式参考图</h2></div>
           <div class="tab-row" role="tablist" aria-label="参考图来源">
             <button type="button" role="tab" :aria-selected="sourceTab === 'upload'" :class="{ active: sourceTab === 'upload' }" @click="switchSourceTab('upload')">
               <Upload :size="14" />上传参考图
@@ -298,7 +299,7 @@ onBeforeUnmount(() => { mounted = false })
                 v-model.trim="link"
                 type="url"
                 aria-label="商品链接"
-                placeholder="粘贴爆款商品链接，如 https://detail.tmall.com/item.htm?id=…"
+                placeholder="粘贴商品链接，如 https://detail.tmall.com/item.htm?id=…"
                 :disabled="running"
                 @keyup.enter="parseLink"
               >
@@ -309,9 +310,9 @@ onBeforeUnmount(() => { mounted = false })
             <p v-if="parsing" class="status" role="status">正在以桌面模式读取商品图片… 如出现桌面验证窗口，请按平台提示完成验证。</p>
             <p v-else-if="parseError" class="error" role="alert">{{ parseError }}</p>
             <p v-else-if="allParsedImages.length && !parsedImages.length" class="status muted">
-              未识别到{{ kind === 'MAIN' ? '顶部图集的主图' : '图文详情区的图片' }}，可切换复刻类型查看。
+              未识别到{{ kind === 'MAIN' ? '顶部图集的主图' : '图文详情区的图片' }}，可切换出图类型查看。
             </p>
-            <p v-else-if="!parsedImages.length" class="status muted">解析后点击图片选择参考，选几张就复刻几张。</p>
+            <p v-else-if="!parsedImages.length" class="status muted">解析后点击图片选择参考，每张参考图生成一张图片。</p>
             <template v-if="parsedImages.length">
               <div class="select-bar">
                 <span>已选 <strong>{{ selectedParsed.length }}</strong> 张 · 最多 {{ maxReferences }} 张</span>
@@ -351,12 +352,12 @@ onBeforeUnmount(() => { mounted = false })
           </div>
 
           <div class="field">
-            <span class="field-label">复刻类型</span>
+            <span class="field-label">出图类型</span>
             <div class="kind-row">
-              <button type="button" :disabled="running" :class="{ active: kind === 'MAIN' }" :aria-pressed="kind === 'MAIN'" @click="kind = 'MAIN'">复刻主图</button>
-              <button type="button" :disabled="running" :class="{ active: kind === 'DETAIL' }" :aria-pressed="kind === 'DETAIL'" @click="kind = 'DETAIL'">复刻详情页</button>
+              <button type="button" :disabled="running" :class="{ active: kind === 'MAIN' }" :aria-pressed="kind === 'MAIN'" @click="kind = 'MAIN'">商品主图</button>
+              <button type="button" :disabled="running" :class="{ active: kind === 'DETAIL' }" :aria-pressed="kind === 'DETAIL'" @click="kind = 'DETAIL'">商品详情页</button>
             </div>
-            <small class="hint">参考图{{ sourceTab === 'link' ? '解析后由下往上选择，选几张就复刻几张；' : '' }}{{ kind === 'MAIN' ? `主图最多 ${MAX_MAIN_REFERENCES} 张` : `详情页可多选，最多 ${MAX_DETAIL_REFERENCES} 张` }}。</small>
+            <small class="hint">参考图{{ sourceTab === 'link' ? '解析后由下往上选择，每张参考图生成一张图片；' : '' }}{{ kind === 'MAIN' ? `主图最多 ${MAX_MAIN_REFERENCES} 张` : `详情页可多选，最多 ${MAX_DETAIL_REFERENCES} 张` }}。</small>
           </div>
         </div>
 
@@ -376,20 +377,20 @@ onBeforeUnmount(() => { mounted = false })
         </div>
 
         <div class="step">
-          <div class="step-head"><i>3</i><h2>复刻设置</h2></div>
-          <span class="field-label">复刻程度</span>
+          <div class="step-head"><i>3</i><h2>生成设置</h2></div>
+          <span class="field-label">参考方式</span>
           <div class="mode-row">
             <button type="button" :class="{ active: mode === 'STYLE' }" :aria-pressed="mode === 'STYLE'" @click="mode = 'STYLE'">
-              <strong>参考风格</strong>
+              <strong>风格参考</strong>
               <span>参考整体风格与结构，根据我的商品类型、风格、配色自动匹配适合的色系、背景和道具。</span>
             </button>
             <button type="button" :class="{ active: mode === 'FAITHFUL' }" :aria-pressed="mode === 'FAITHFUL'" @click="mode = 'FAITHFUL'">
-              <strong>高度复刻</strong>
-              <span>参照参考图的视觉结构转换为我的商品与匹配文案，元素位置、光影构图、细节尽量贴近参照。</span>
+              <strong>布局参考</strong>
+              <span>参考画面的构图、光影和文字排版，使用自己的商品和文案生成新图。</span>
             </button>
           </div>
           <div class="field">
-            <div class="label-row"><span class="field-label">统一复刻要求</span><small class="optional">选填</small></div>
+            <div class="label-row"><span class="field-label">统一生成要求</span><small class="optional">选填</small></div>
             <el-input
               v-model="requirements"
               type="textarea"
@@ -420,7 +421,7 @@ onBeforeUnmount(() => { mounted = false })
           <button class="remix-button" type="button" :disabled="!canStart" @click="startRemix">
             <el-icon v-if="running" class="is-loading"><RefreshCw :size="16" /></el-icon>
             <Sparkles v-else :size="16" />
-            {{ running ? `复刻中 ${runDone}/${runTotal}…` : '一键复刻爆款图' }}
+            {{ running ? `生成中 ${runDone}/${runTotal}…` : '按参考样式生成' }}
           </button>
           <button v-if="running" class="cancel-button" type="button" :disabled="!batchIds.length || cancelRequested" @click="cancelRun"><Ban :size="14" />取消</button>
           <p v-if="running" class="status" role="status">{{ runningStatus }}</p>
@@ -437,7 +438,7 @@ onBeforeUnmount(() => { mounted = false })
             <el-progress :percentage="progressPercent" :show-text="false" />
           </div>
           <div v-else-if="activeItem" class="preview-stage">
-            <img :src="activeItem.url" alt="复刻结果" class="zoomable" title="双击预览大图" @dblclick="previewUrl = activeItem.url">
+            <img :src="activeItem.url" alt="生成结果" class="zoomable" title="双击预览大图" @dblclick="previewUrl = activeItem.url">
             <div class="result-bar">
               <span><ImageIcon :size="14" />{{ activeItem.description }}</span>
               <a :href="activeItem.url" :download="downloadName(activeItem)"><Download :size="14" />下载</a>
@@ -458,7 +459,7 @@ onBeforeUnmount(() => { mounted = false })
               @click="!item.failed && (activeId = item.id)"
               @dblclick="!item.failed && (previewUrl = item.url)"
             >
-              <img v-if="!item.failed" :src="item.url" alt="复刻结果缩略图">
+              <img v-if="!item.failed" :src="item.url" alt="生成结果缩略图">
               <span v-else class="failed-mark"><X :size="14" /></span>
             </button>
           </div>

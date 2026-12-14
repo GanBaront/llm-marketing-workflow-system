@@ -32,11 +32,12 @@ public class ReviewController {
 
     @GetMapping
     public ReviewPage list(@RequestParam(defaultValue="PENDING") String status,
-            @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int pageSize) {
+            @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int pageSize, @RequestParam(defaultValue="") String taskId) {
         if (page < 1 || pageSize < 1 || pageSize > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
         if (!List.of("PENDING", "APPROVED", "REJECTED", "ALL").contains(status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "审核状态筛选无效");
         String filter = "ALL".equals(status) ? "" : " AND COALESCE(r.status,'PENDING')='" + status + "'";
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM generation_candidates c JOIN generation_tasks t ON t.task_id=c.task_id JOIN products p ON p.product_id=t.product_id LEFT JOIN candidate_reviews r ON r.candidate_id=c.candidate_id WHERE t.status='SUCCEEDED'"+filter, Long.class);
+        filter += " AND (?='' OR t.task_id=?)";
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM generation_candidates c JOIN generation_tasks t ON t.task_id=c.task_id JOIN products p ON p.product_id=t.product_id LEFT JOIN candidate_reviews r ON r.candidate_id=c.candidate_id WHERE t.status='SUCCEEDED'"+filter, Long.class,taskId,taskId);
         List<ReviewItem> items = jdbc.query("""
                 SELECT c.candidate_id,t.task_id,p.name,c.copy_title,c.copy_body,CAST(c.hashtags AS CHAR) hashtags,
                        COALESCE(r.status,'PENDING') status,r.comment,c.created_at,
@@ -51,7 +52,7 @@ public class ReviewController {
                 (rs,n) -> new ReviewItem(rs.getString("candidate_id"), rs.getString("task_id"), rs.getString("name"),
                         rs.getString("copy_title"), rs.getString("copy_body"), rs.getString("hashtags"),
                         rs.getString("status"), rs.getString("comment"), rs.getObject("created_at", LocalDateTime.class),
-                        rs.getString("reviewer"), rs.getObject("reviewed_at", LocalDateTime.class)), pageSize,(page-1)*pageSize);
+                        rs.getString("reviewer"), rs.getObject("reviewed_at", LocalDateTime.class)), taskId,taskId,pageSize,(page-1)*pageSize);
         return new ReviewPage(items,page,pageSize,total==null?0:total);
     }
 

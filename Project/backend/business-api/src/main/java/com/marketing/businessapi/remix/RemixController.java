@@ -1,6 +1,6 @@
 /*
- * 文件职责：爆款复刻工作台的 REST 控制器，提供商品链接解析（/api/v1/remix/parse-link）与复刻图生成（/api/v1/remix/generate）接口。
- * 主要内容：校验链接合法性、复刻程度/类型/画幅参数及 3 MB 以内的 base64 商品图后，委托 AI 编排服务解析参考图或逐张生成复刻图。
+ * 文件职责：参考样式工作台的 REST 控制器，提供商品链接解析（/api/v1/remix/parse-link）与按参考样式生成图片（/api/v1/remix/generate）接口。
+ * 主要内容：校验链接合法性、参考方式/类型/画幅参数及 3 MB 以内的 base64 商品图后，委托 AI 编排服务解析参考图或逐张生成图片。
  */
 package com.marketing.businessapi.remix;
 
@@ -21,7 +21,7 @@ import com.marketing.businessapi.generation.image.ProductImages.Role;
 import java.util.Base64;
 import java.util.Set;
 
-/** The 爆款复刻 workbench: parse a hot item's product page into reference pictures, then replicate each
+/** The 参考样式 workbench: parse a product page into reference pictures, then replicate each
  *  selected picture with the merchant's own product photos. Each successful replica is stored with its task before delivery. */
 @RestController
 @RequestMapping("/api/v1/remix")
@@ -69,7 +69,7 @@ public class RemixController {
                         replica.width(), replica.height());
                 store.saveReplica(Role.valueOf(request.kind()), output);
             } catch (RuntimeException e) {
-                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "复刻图保存失败，请检查存储和数据库。", e);
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "生成图片保存失败，请检查存储和数据库。", e);
             }
             return replica;
         } catch (AiOrchestratorException e) {
@@ -78,15 +78,15 @@ public class RemixController {
     }
 
     public static void validate(RemixRequest request) {
-        if (request.mode() == null || !MODES.contains(request.mode())) throw bad("复刻程度无效。");
-        if (request.kind() == null || !KINDS.contains(request.kind())) throw bad("复刻类型无效。");
+        if (request.mode() == null || !MODES.contains(request.mode())) throw bad("参考方式无效。");
+        if (request.kind() == null || !KINDS.contains(request.kind())) throw bad("出图类型无效。");
         if (request.canvas() == null || !CANVASES.contains(request.canvas())) throw bad("输出画幅无效。");
         if (request.requirements() != null && request.requirements().length() > 1000)
-            throw bad("统一复刻要求请控制在 1000 字以内。");
+            throw bad("统一生成要求请控制在 1000 字以内。");
         if (request.products() == null || request.products().isEmpty() || request.products().size() > MAX_PRODUCT_IMAGES)
             throw bad("请上传 1 到 5 张我的商品图。");
         validatePhotos(request.products());
-        if (request.reference() == null) throw bad("请先选择复刻参考图。");
+        if (request.reference() == null) throw bad("请先选择样式参考图。");
         validatePhotos(java.util.List.of(request.reference()));
     }
 

@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS `generation_tasks` (
     COMMENT 'TEXT_ONLY、IMAGE_ONLY 或 TEXT_AND_IMAGE',
   `copy_tone` VARCHAR(32) NOT NULL,
   `image_ratio` VARCHAR(32) NOT NULL,
-  `requirements` VARCHAR(200) NULL,
+  `requirements` VARCHAR(2000) NULL,
   `status` VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
   `progress` TINYINT UNSIGNED NOT NULL DEFAULT 0,
   `stage` VARCHAR(120) NULL,
@@ -205,3 +205,45 @@ CREATE TABLE IF NOT EXISTS creative_projects (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   INDEX ix_creative_projects_owner (owner_id, updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS app_notifications (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ owner_id VARCHAR(64) NOT NULL,
+ event_key VARCHAR(190) NOT NULL,
+ kind VARCHAR(24) NOT NULL,
+ title VARCHAR(100) NOT NULL,
+ body VARCHAR(500) NOT NULL,
+ target VARCHAR(512) NOT NULL,
+ urgent BOOLEAN NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ read_at DATETIME(3),
+ UNIQUE KEY uq_notice (owner_id,event_key),
+ INDEX ix_inbox (owner_id,read_at,id),
+ INDEX ix_history (owner_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS notification_mutes (
+ owner_id VARCHAR(64) NOT NULL, kind VARCHAR(24) NOT NULL,
+ PRIMARY KEY(owner_id,kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS notification_tasks (
+ task_id VARCHAR(64) PRIMARY KEY,
+ owner_id VARCHAR(64) NOT NULL,
+ batch_id CHAR(36) NOT NULL,
+ workflow BOOLEAN NOT NULL,
+ done BOOLEAN NOT NULL DEFAULT FALSE,
+ INDEX ix_waiting(done,batch_id),
+ INDEX ix_batch(batch_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_settings (
+ user_id VARCHAR(64) PRIMARY KEY,
+ nickname VARCHAR(40) NOT NULL DEFAULT '',
+ avatar MEDIUMTEXT,
+ preferences JSON,
+ administrator BOOLEAN NOT NULL DEFAULT FALSE,
+ can_review BOOLEAN DEFAULT NULL,
+ can_publish BOOLEAN DEFAULT NULL,
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

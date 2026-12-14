@@ -46,6 +46,8 @@ def invoke_vision(source: str, instructions: str) -> tuple[str, str]:
     """Sends one photo plus instructions to the vision model and returns (content, model name)."""
     try:
         model = vision_chat_model()
+        from .model_usage import count_call
+        count_call("vision")
         response = model.invoke([HumanMessage(content=[
             {"type": "image_url", "image_url": {"url": source}},
             {"type": "text", "text": instructions},

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthCanvas from './AuthCanvas.vue'
 // 组件职责：认证页面，按路由模式提供登录、注册（可由环境变量关闭）和忘记密码三种表单，左侧为品牌宣传区。
 // 主要交互：表单校验（账号格式/密码强度/图形验证码）、发送邮箱或短信验证码（60 秒倒计时）、提交后跳转登录或工作台。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -171,14 +172,36 @@ async function submit() {
   }
 }
 if (mode.value !== 'register' || registrationEnabled) void refreshCaptcha()
+function shiftArtwork(event: PointerEvent) {
+  if (event.pointerType === 'touch' || (event.target instanceof Element && event.target.closest('.auth-panel'))) return
+  const shell = event.currentTarget as HTMLElement
+  const rect = shell.getBoundingClientRect()
+  const x = (event.clientX - rect.left) / rect.width
+  const y = (event.clientY - rect.top) / rect.height
+  shell.style.setProperty('--light-x', x * 100 + '%')
+  shell.style.setProperty('--light-y', y * 100 + '%')
+  shell.style.setProperty('--shift-x', (x * 2 - 1) * Math.min(108, rect.width * 0.075) + 'px')
+  shell.style.setProperty('--shift-y', (y * 2 - 1) * Math.min(78, rect.height * 0.1) + 'px')
+}
+function resetArtwork(event: PointerEvent) {
+  const panel = event.currentTarget as HTMLElement
+  panel.style.removeProperty('--light-x')
+  panel.style.removeProperty('--light-y')
+  panel.style.removeProperty('--shift-x')
+  panel.style.removeProperty('--shift-y')
+}
 </script>
 <template>
-  <main class="auth-shell">
+  <main class="auth-shell" @pointermove="shiftArtwork" @pointerleave="resetArtwork" @pointercancel="resetArtwork">
     <section class="auth-brand">
-      <div class="mark">✦</div>
-      <h1>灵感设计室</h1>
-      <p>AI 营销工作台</p>
-      <div class="brand-note">让每一次创作，都更有依据。</div>
+      <AuthCanvas />
+      <div class="brand-content">
+        <header class="brand-heading">
+          <div class="mark" aria-hidden="true">✦</div>
+          <div><h1>灵感设计室</h1><p>AI 营销工作台</p></div>
+        </header>
+        <p class="brand-note">让每一次创作，都更有依据。</p>
+      </div>
     </section>
     <section class="auth-panel">
       <div class="form-head">
@@ -247,10 +270,19 @@ if (mode.value !== 'register' || registrationEnabled) void refreshCaptcha()
   </main>
 </template>
 <style scoped>
-.auth-shell{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;background:#F5F6FA;color:#202338}
-.auth-brand{background:#F0EEFF;color:#202338;padding:12vh 10vw;display:flex;flex-direction:column;justify-content:center}
-.mark{width:48px;height:48px;display:grid;place-items:center;border-radius:12px;background:#6558F5;color:#fff;font-size:26px}
-.auth-brand h1{font-size:26px;margin:20px 0 4px}.auth-brand p,.brand-note{color:#697386}.brand-note{max-width:36ch;margin-top:48px;line-height:1.8}
+.auth-shell{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;color:#202338;
+  background:
+    radial-gradient(ellipse at 33% 29%, #d4cff4ad, transparent 55%),
+    radial-gradient(ellipse at 5% 95%, #c6d7f3bf, transparent 52%),
+    linear-gradient(112deg, #f1edfa 8%, #eae8f8 45%, #edf0fa 76%, #f5f2fa);
+}
+.auth-brand{position:relative;overflow:hidden;isolation:isolate;display:grid;place-items:center;padding:40px clamp(18px,3vw,56px);min-width:0}
+.brand-content{position:relative;width:fit-content;z-index:1}
+.brand-heading{display:flex;align-items:center;gap:14px}
+.mark{width:48px;height:48px;display:grid;place-items:center;border-radius:13px;background:#6558f5;color:white;font-size:26px}
+.brand-heading h1{font-size:clamp(32px,3.5vw,60px);margin:0;letter-spacing:.02em}
+.brand-heading p,.brand-note{color:#666280}.brand-heading p{margin:3px 0 0;font-size:13px}
+.brand-note{margin:20px 0 0 62px;font-size:13px}
 .auth-panel{box-sizing:border-box;width:min(460px,calc(100% - 48px));margin:auto;padding:36px;background:#fff;border:1px solid #E8EAF0;border-radius:10px;box-shadow:0 2px 12px rgba(30,40,80,.04)}
 .form-head span{color:#6558F5;font-size:13px}.form-head h2{font-size:22px;font-weight:600;margin:10px 0}.form-head p{color:#697386;font-size:14px;line-height:1.6;margin:0 0 24px}
 form label{display:block;font-size:14px;font-weight:500;margin:16px 0}

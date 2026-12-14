@@ -1,12 +1,12 @@
 // 文件职责：宣传文案生成工作台的状态管理组合式函数，负责任务提交与轮询。
 // 主要内容：导出 useGenerationWorkbench，封装商品/活动加载、文案任务创建（generationApi）、按递增间隔轮询任务结果与文案复制。
+import { pref } from '../settings/preferences'
 import { retainWhileGenerating } from '../../shared/runningWorkbench'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { AxiosError } from 'axios'
 import { useRoute } from 'vue-router'
-import { generationApi, type CopyTone, type GenerationTask, type ProductSummary, type TaskStatus } from '../../shared/api/generation'
+import { COPY_REQUIREMENTS_LIMIT, generationApi, type CopyTone, type GenerationTask, type ProductSummary, type TaskStatus } from '../../shared/api/generation'
 import { campaignApi, type Campaign } from '../../shared/api/campaigns'
-import { copyPlatforms } from '../../shared/copyPlatforms'
 
 const POLL_DELAYS = [1_000, 2_000, 3_000, 5_000]
 const TERMINAL_STATUSES: TaskStatus[] = ['SUCCEEDED', 'FAILED', 'CANCELLED']
@@ -24,11 +24,11 @@ export function useGenerationWorkbench() {
   const campaignId = ref(typeof route.query.campaignId === 'string' ? route.query.campaignId : '')
   const campaign = ref<Campaign | null>(null)
   const campaignError = ref('')
-  const platforms = ref<string[]>(copyPlatforms.slice(0, 3))
-  const copyTone = ref<CopyTone>('FRESH_NATURAL')
-  const requirements = ref('')
+  const platforms = ref<string[]>([...pref.platforms])
+  const copyTone = ref<CopyTone>(pref.tone)
+  const requirements = ref(pref.prompt)
   const platformBrief = computed(() => campaign.value || !platforms.value.length ? '' : '按平台分别写一段文案并标出平台名（' + platforms.value.join('、') + '）。')
-  const requirementsLimit = computed(() => 200 - platformBrief.value.length)
+  const requirementsLimit = computed(() => COPY_REQUIREMENTS_LIMIT - platformBrief.value.length)
   const products = ref<ProductSummary[]>([])
   const selectedProductId = ref('')
   const productLoading = ref(true)

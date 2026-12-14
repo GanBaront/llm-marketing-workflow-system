@@ -1,8 +1,8 @@
-// 文件职责：爆款复刻模块的 API 封装，调用后端 /api/v1/remix 接口。
-// 主要内容：导出 RemixMode/RemixKind 等类型与 remixApi（解析爆款链接提取参考图 parseLink、按参考图复刻商品图 generate），及 asDataUrl 工具函数。
+// 文件职责：参考样式模块的 API 封装，调用后端 /api/v1/remix 接口。
+// 主要内容：导出 RemixMode/RemixKind 等类型与 remixApi（解析商品链接提取参考图 parseLink、按参考图生成商品图 generate），及 asDataUrl 工具函数。
 import { http } from './http'
 
-/** 爆款复刻：解析爆款商品链接取参考图，再把选中的参考图逐张复刻到商家的商品上。 */
+/** 参考样式：解析商品链接取参考图，再把选中的参考图与商家商品图逐张搭配生成新图。 */
 export type RemixMode = 'STYLE' | 'FAITHFUL'
 export type RemixKind = 'MAIN' | 'DETAIL'
 export type RemixCanvas = 'AUTO' | 'SQUARE' | 'PORTRAIT'
@@ -41,7 +41,7 @@ export const remixApi = {
     const response = await http.post<ParsedImages>('/v1/remix/parse-link', { url }, { timeout: 420_000 })
     return response.data
   },
-  /** 一张参考图 + 1–5 张商品图的复刻，模型生成约需 1–2 分钟。 */
+  /** 使用一张参考图和 1–5 张商品图生成新图，模型生成约需 1–2 分钟。 */
   async generate(payload: RemixGenerateRequest) {
     const response = await http.post<ReplicaPhoto>('/v1/remix/generate', payload, { timeout: 420_000 })
     return response.data

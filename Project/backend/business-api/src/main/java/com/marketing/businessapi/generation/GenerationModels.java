@@ -23,8 +23,10 @@ public final class GenerationModels {
     public enum TaskStatus { QUEUED, PROCESSING, SUCCEEDED, FAILED, CANCELLED }
     public record ProductSummary(String id, String name, String brandName, String imageUrl, String demo) {}
     public record ProductPage(List<ProductSummary> items, int page, int pageSize, long total) {}
+    public static final int COPY_REQUIREMENTS_LIMIT = 2000;
+
     public record CreateTaskRequest(@NotBlank String productId, @Size(max = 64) String campaignId, @NotNull GenerationMode mode,
-            @NotNull CopyTone copyTone, @NotNull ImageRatio imageRatio, @Size(max = 200) String requirements,
+            @NotNull CopyTone copyTone, @NotNull ImageRatio imageRatio, @Size(max = COPY_REQUIREMENTS_LIMIT) String requirements,
             @Size(max = 64) String referenceAssetId, @Size(max = 1000) String imageDescription,
             @Size(max = ProductImages.MAX_SHOTS) List<ProductImages.ShotInput> imageShots) {
         public CreateTaskRequest(String productId, String campaignId, GenerationMode mode, CopyTone copyTone,

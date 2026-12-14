@@ -2,7 +2,7 @@
 import ProjectArchive from "../workflows/ProjectArchive.vue"
 // 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
 // 主要交互：按关键词/商品/状态筛选，列表中有活跃任务时每 5 秒静默刷新，详情抽屉对处理中任务每 3 秒轮询，支持复制文案和通过 URL 参数 taskId 直达详情。
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { watch, computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElImageViewer, ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { Check, Clipboard, Clock3, RefreshCw } from 'lucide-vue-next'
@@ -36,7 +36,7 @@ let detailTimer: ReturnType<typeof setInterval> | undefined
 let detailRequest = 0
 
 const modeLabels: Record<string, string> = {
-  REMIX: '爆款复刻', RETOUCH: '产品精修', WATERMARK: '去除水印', CUTOUT: '一键抠图',
+  REMIX: '参考样式', RETOUCH: '产品精修', WATERMARK: '去除水印', CUTOUT: '一键抠图',
   IMAGE_ONLY: '商品详情图', TEXT_ONLY: '文案', TEXT_AND_IMAGE: '图文协同',
 }
 const statusOptions: { label: string; value: string }[] = [
@@ -163,6 +163,9 @@ onMounted(() => {
   if (typeof route.query.taskId === 'string') void openDetail({taskId: route.query.taskId})
 })
 onBeforeUnmount(() => { clearInterval(listTimer); clearInterval(detailTimer) })
+watch(()=>route.query.taskId,id=>{
+  if(typeof id==='string' && (id!==selectedTaskId.value || !detailVisible.value)) void openDetail({taskId:id})
+})
 const projectFiltered=ref(false)
 </script>
 

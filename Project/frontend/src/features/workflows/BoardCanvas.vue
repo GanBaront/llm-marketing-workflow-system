@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { pref } from '../settings/preferences'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { Type, Image as Picture, Tags, Scissors, Wallpaper, Images, PenLine, WandSparkles, Eraser, Copy, Trash2 } from 'lucide-vue-next'
 import { addStep, dependencies, labels, output, type Board,type Kind,type Step,type Result } from './model'
 const props=defineProps<{board:Board;selected?:string;locked:boolean;movable:boolean;activeIds:ReadonlyMap<string, Promise<void>>}>()
-const emit=defineEmits<{beforeEdit:[];removeImage:[Step];preview:[Result[]];select:[Step];upload:[Step];actions:[Step,number,number]}>()
+const emit=defineEmits<{beforeEdit:[];removeImage:[Step];preview:[Result[]];select:[Step];upload:[Step];actions:[Step,number,number,Step[]?]}>()
 const anchor=ref<Step>(), before=ref(false), menu=ref(false), position=ref({x:80,y:70})
 const icons={text:Type,image:Picture,category:Tags,cutout:Scissors,background:Wallpaper,details:Images,copy:PenLine,retouch:WandSparkles,watermark:Eraser,remix:Copy}
 const kinds=Object.keys(icons) as Kind[]
@@ -111,9 +112,20 @@ function openMaterial(node: Step) {
   if (items.length) emit('preview', items)
   else if (node.kind === 'image' && !props.locked) emit('upload', node)
 }
+function actions(n:Step,x:number,y:number) {
+  emit('actions',n,x,y,selection.value?.has(n.id) ? selectedNodes.value : undefined)
+}
+function frameMenu(e:MouseEvent) {
+  const frame=selectionFrame.value, box=world.value!.getBoundingClientRect()
+  if(!frame)return
+  const x=e.clientX-box.left-frame.left,y=e.clientY-box.top-frame.top
+  if(x<0 || y<0 || x>frame.width || y>frame.height)return
+  e.preventDefault()
+  actions(selectedNodes.value[0]!,e.clientX,e.clientY)
+}
 function keyboardMenu(e:KeyboardEvent,n:Step){
   const box=(e.currentTarget as HTMLElement).getBoundingClientRect()
-  emit('actions',n,box.left+24,box.top+24)
+  actions(n,box.left+24,box.top+24)
 }
 const selection = ref<Set<string>>()
 const nodeSizes = ref(new Map<string,{width:number;height:number}>())
@@ -235,7 +247,8 @@ function drag(e:PointerEvent,n:Step){
   let moved=false
   handle.onpointermove=ev=>{
     if (ev.pointerId !== e.pointerId || !props.movable) return
-    const dx = Math.max(20-minX,ev.clientX-e.clientX), dy = Math.max(20-minY,ev.clientY-e.clientY)
+    const shift=(v:number,min:number)=>Math.max(20-min,pref.snap && v ? Math.round((min+v)/18)*18-min:v)
+    const dx=shift(ev.clientX-e.clientX,minX),dy=shift(ev.clientY-e.clientY,minY)
     if(!moved && !dx && !dy)return
     if(!moved){if(!props.locked)emit('beforeEdit');moved=true}
     for (const p of origins) { p.node.x=p.x+dx; p.node.y=p.y+dy }
@@ -244,7 +257,7 @@ function drag(e:PointerEvent,n:Step){
   handle.onlostpointercapture=()=>{handle.onpointerup=handle.onpointermove=handle.onlostpointercapture=null}
 }
 </script>
-<template><div ref="canvas" class="canvas"><div class="viewport"><div ref="world" class="world" :style="{minWidth:Math.max(850,...board.nodes.map(n=>n.x+320))+'px',minHeight:Math.max(620,...board.nodes.map(n=>n.y+265))+'px'}" @pointerdown.self="startSelection" @mousedown.self="$event.detail > 1 && $event.preventDefault()" @dblclick.self="open(undefined,false,$event)">
+<template><div ref="canvas" class="canvas"><div class="viewport"><div ref="world" class="world" :class="pref.background" @contextmenu="frameMenu" :style="{minWidth:Math.max(850,...board.nodes.map(n=>n.x+320))+'px',minHeight:Math.max(620,...board.nodes.map(n=>n.y+265))+'px'}" @pointerdown.self="startSelection" @mousedown.self="$event.detail > 1 && $event.preventDefault()" @dblclick.self="open(undefined,false,$event)">
 <div v-for="frame in groupFrames" :key="frame.id" class="group-frame" @pointerdown="dragGroup($event,frame.members)" @dblclick="open(undefined,false,$event)" aria-hidden="true" :style="{left:frame.left+'px',top:frame.top+'px',width:frame.width+'px',height:frame.height+'px'}"/>
 <div v-if="selectionFrame" class="selection-frame" aria-hidden="true"
   :style="{left:selectionFrame.left+'px',top:selectionFrame.top+'px',width:selectionFrame.width+'px',height:selectionFrame.height+'px'}"/>
@@ -252,7 +265,7 @@ function drag(e:PointerEvent,n:Step){
 <svg aria-hidden="true"><path v-for="(d,i) in lines" :key="i" :d="d"/><path v-if="pendingLink || preview" class="link-preview" :d="pendingLink?.path || preview"/><circle v-if="pendingLink" :cx="pendingLink.end.x" :cy="pendingLink.end.y" r="4" fill="#8acaff"/></svg>
 <div v-if="marquee" class="marquee" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
 <button v-if="!board.nodes.length" class="start" @click="open()">＋ 添加原始素材<br/><small>也可以双击画布开始</small></button>
-<article v-measure-card v-for="n in board.nodes" :id="'step-'+n.id" :key="n.id" :data-step="n.id" :class="{active:selection ? selection.has(n.id) : selected===n.id, compatible:dropTarget?.id===n.id}" :style="{left:n.x+'px',top:n.y+'px'}" tabindex="0" @contextmenu.prevent.stop="emit('actions',n,$event.clientX,$event.clientY)" @keydown.shift.f10.prevent="keyboardMenu($event,n)" @click="selectCard(n)" @dblclick.stop="openMaterial(n)" @keydown.enter.self.prevent="openMaterial(n)">
+<article v-measure-card v-for="n in board.nodes" :id="'step-'+n.id" :key="n.id" :data-step="n.id" :class="{active:selection ? selection.has(n.id) : selected===n.id, compatible:dropTarget?.id===n.id}" :style="{left:n.x+'px',top:n.y+'px'}" tabindex="0" @contextmenu.prevent.stop="actions(n,$event.clientX,$event.clientY)" @keydown.shift.f10.prevent="keyboardMenu($event,n)" @click="selectCard(n)" @dblclick.stop="openMaterial(n)" @keydown.enter.self.prevent="openMaterial(n)">
 <header class="node-header" @pointerdown="drag($event,n)">
   <span>{{labels[n.kind]}}<small v-if="activeIds.has(n.id)"> · 执行中</small></span>
   <button v-if="output(n)[0]?.url" class="remove-image" type="button" :disabled="locked" :aria-label="'删除'+labels[n.kind]+'中的图片'" title="移除这张图片"
@@ -268,7 +281,7 @@ function drag(e:PointerEvent,n:Step){
 .group-frame:active{cursor:grabbing}.group-frame{position:absolute;box-sizing:border-box;cursor:grab;touch-action:none;border:1px dashed #998fbb;border-radius:14px;background:#a99bff0a}
 .group-button{position:absolute;z-index:2;transform:translateX(-50%);border:1px solid #706a87;border-radius:6px;background:#33343d;color:#eeedf4;padding:4px 12px;cursor:pointer}
 .marquee{position:absolute;z-index:1;pointer-events:none;box-sizing:border-box;border:1px dashed #ffffff80;background:#ffffff12}
-.world{user-select:none}.node-text{user-select:text}
+.world.grid{background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px)}.world.plain{background-image:none}.world{user-select:none}.node-text{user-select:text}
 .add{user-select:none}
 .port{touch-action:none;user-select:none}.link-preview{stroke:#8acaff;stroke-width:3;filter:drop-shadow(0 0 4px #58abff)}.shade.placed{background:transparent}.placed .add{--w:min(210px,100%);position:absolute;width:var(--w);max-height:min(440px,100%);overflow:auto;box-sizing:border-box;box-shadow:0 6px 24px #0006}
 .canvas{position:relative;height:100%}.shade{position:absolute;inset:0;background:#0005;display:grid;place-items:center;z-index:2}.add{padding:16px;background:#303037;color:white;border-radius:12px;width:min(210px,90%)}.add header{display:flex;justify-content:space-between;margin-bottom:12px}.add header button{background:none;border:0;color:white;cursor:pointer}

@@ -1,4 +1,4 @@
-import { generationApi, type GenerationTask } from '../../shared/api/generation'
+import { COPY_REQUIREMENTS_LIMIT, generationApi, type GenerationTask } from '../../shared/api/generation'
 import { materialsApi } from '../../shared/api/materials'
 import { submitPhoto, submitReplicas } from '../../shared/api/toolTasks'
 import { categoryLabel, knowledgeApi, type Category } from '../../shared/api/knowledge'
@@ -18,6 +18,8 @@ export function context(board: Board, node: Step) {
   }
   node.parents.forEach(collectImage)
   const prompt = [...new Set([...dependencies(board,node).filter(n => n !== node)
+    // 图片结果中的文字是工具名称、尺寸和模型信息，不能作为文案要求。
+    .filter(n => node.kind !== 'copy' || ['category', 'text', 'copy'].includes(n.kind))
     .flatMap(n => output(n).map(r => r.text)), node.text].filter(Boolean))].join('\n')
   return {images, prompt, signature: JSON.stringify(node.kind === 'remix' && node.image?.url
     ? [board.productId, images, prompt, node.image.url] : [board.productId, images, prompt])}
@@ -69,14 +71,18 @@ export async function submit(board: Board, node: Step, projectId: string) {
     if (!reference || (!node.image?.url && !productImages.length))
       throw new Error('请在节点设置中上传参考图，或解析商品链接后选择参考图')
     if (!productImages.length) throw new Error('请连接商品原图或上游图片结果')
-    if (productImages.length > 5) throw new Error('爆款复刻最多支持 5 张上游商品图')
+    if (productImages.length > 5) throw new Error('参考样式最多支持 5 张上游商品图')
     const products = await Promise.all(productImages.map(image => photo(image.url!).then(jpeg)))
     return (await submitReplicas({references:[await jpeg(await photo(reference))], products,
-      requirements:prompt, mode:'STYLE',kind:'MAIN',canvas:'AUTO'},projectId))[0]
+      requirements:prompt, mode:'FAITHFUL',kind:'MAIN',canvas:'AUTO'},projectId))[0]
   }
   if(!board.productId) throw new Error('请先选择关联商品')
   const common = { productId:board.productId, copyTone:'PROFESSIONAL', imageRatio:'SQUARE_1_1' } as const
-  if(node.kind==='copy') return generationApi.createTask({...common, mode:'TEXT_ONLY',requirements:prompt})
+  if(node.kind==='copy') {
+    if (prompt.length > COPY_REQUIREMENTS_LIMIT)
+      throw new Error(`宣传文案要求共 ${prompt.length} 字，最多 ${COPY_REQUIREMENTS_LIMIT} 字，请精简品类指引或提示词`)
+    return generationApi.createTask({...common, mode:'TEXT_ONLY',requirements:prompt},projectId)
+  }
   let assetId: string | undefined
   if(url) {
     const blob = await photo(url)

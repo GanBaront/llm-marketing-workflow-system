@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute as useNoticeRoute } from 'vue-router'
+import { watch as watchNotice } from 'vue'
 // 组件职责：商品管理页，以表格分页展示商品档案，支持按名称、品牌、状态筛选，并通过弹窗新建/编辑商品（名称、品牌、分类、主图、状态、演示标记）。
 // 主要交互：筛选与分页查询、打开商品编辑弹窗、点击"已确认事实"列打开 ProductFactsDialog 管理商品事实。
 import { computed, onMounted, reactive, ref, watchEffect } from 'vue'
@@ -21,7 +23,7 @@ const total = ref(0)
 const dialogVisible = ref(false)
 const factsVisible = ref(false)
 const editingId = ref<string | null>(null)
-const factsProduct = ref<Product | null>(null)
+const factsProduct = ref<Pick<Product,'id'|'name'> | null>(null)
 const form = reactive<ProductInput>(emptyForm())
 
 const pendingImage = ref<File | null>(null)
@@ -116,6 +118,10 @@ async function save() {
 }
 
 onMounted(() => { void Promise.all([load(), loadBrands()]) })
+const noticeRoute=useNoticeRoute()
+watchNotice(()=>noticeRoute.query.facts,id=>{
+  if(typeof id==='string'){factsProduct.value={id,name:'商品资料'};factsVisible.value=true}
+},{immediate:true})
 </script>
 
 <template>

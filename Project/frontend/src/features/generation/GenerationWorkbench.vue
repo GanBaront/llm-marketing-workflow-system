@@ -143,7 +143,7 @@ onMounted(loadProducts)
             placeholder="描述希望呈现的场景或重点"
           />
         </div>
-        <p v-if="requirements.length > requirementsLimit" role="alert">请将补充要求缩短至 {{ requirementsLimit }} 字以内。</p>
+        <p v-if="requirements.length > requirementsLimit" role="alert">补充要求共 {{ requirements.length }} 字，请缩短至 {{ requirementsLimit }} 字以内。</p>
         <div class="config-note">
           <Sparkles :size="14" />
           <span>仅使用已确认商品事实生成文案；结果发布前请人工核验</span>

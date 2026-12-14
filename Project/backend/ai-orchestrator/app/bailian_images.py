@@ -30,6 +30,8 @@ def call_bailian(path: str, body: dict, timeout: int) -> dict:
             or url.username or url.password or url.query or url.fragment or url.path != "/compatible-mode/v1"):
         raise ImageProblem("IMAGE_MODEL_NOT_CONFIGURED", "请使用百炼工作空间的 HTTPS 兼容模式地址。")
     try:
+        from .model_usage import count_call
+        count_call("image")
         response = httpx.post(f"{base}/{path}", headers={"Authorization": f"Bearer {key}"},
                               json=body, timeout=httpx.Timeout(timeout, connect=10))
         if response.status_code == 401:

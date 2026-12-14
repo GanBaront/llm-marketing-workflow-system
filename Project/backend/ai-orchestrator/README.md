@@ -35,7 +35,7 @@ python -m app
 
 The copy graph routes fresh goods and consumer electronics to category-specific checks. Other categories use the general template. A failed quality check can trigger one revision. When Spring Boot supplies `X-Workflow-Timeout-Seconds`, the first call and the revision share that time budget. The service returns a structured `workflow_trace` for persistence alongside the ordered node executions. See the [category workflow and demo records](../../docs/workflows/category-copy.md).
 
-## 爆款复刻 (remix)
+## 参考样式 (remix)
 
 `POST /internal/v1/generation/remix` takes one hot-item reference photo plus 1–5 of the merchant's own product photos (base64 JPEGs), a replication mode (`STYLE` follows the reference's look and adapts the scene to the merchant's product; `FAITHFUL` keeps the reference's layout closely), a kind (`MAIN` square main image / `DETAIL` follows the reference's ratio) and optional `requirements`. The prompt pins the product's look to the merchant's photos and lets the reference guide composition only; the multi-image request goes to `qwen-image-3.0-pro` as an array of data URLs.
 

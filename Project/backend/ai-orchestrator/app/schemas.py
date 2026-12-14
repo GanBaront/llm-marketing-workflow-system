@@ -66,7 +66,7 @@ class CopyGenerationRequest(BaseModel):
     published_knowledge: list[PublishedKnowledge] = Field(default_factory=list, max_length=6)
     campaign: CampaignContext | None = None
     copy_tone: Literal["FRESH_NATURAL", "PLAYFUL", "PROFESSIONAL", "WARM"]
-    requirements: str | None = Field(default=None, max_length=200)
+    requirements: str | None = Field(default=None, max_length=2000)
 
 
 class CopyCandidate(BaseModel):

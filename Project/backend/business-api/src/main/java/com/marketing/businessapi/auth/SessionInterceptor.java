@@ -19,7 +19,7 @@ public class SessionInterceptor implements HandlerInterceptor {
   String path=request.getRequestURI(); if(!path.startsWith("/api/v1/")||path.startsWith("/api/v1/auth/"))return true;
   Cookie[] cookies=request.getCookies(); if(cookies!=null)for(Cookie c:cookies)if("MCP_SESSION".equals(c.getName())){
    String hash=sha(c.getValue()); var ids=db.query("SELECT s.user_id FROM auth_sessions s JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>NOW(3) AND u.status='ACTIVE'",(rs,n)->rs.getString(1),hash);
-   if(!ids.isEmpty()){request.setAttribute("authenticatedUserId",ids.get(0));return true;}
+   if(!ids.isEmpty()){request.setAttribute("authenticatedUserId",ids.get(0));request.setAttribute("currentSessionHash",hash);return true;}
   }
   response.setStatus(401);response.setContentType("application/json;charset=UTF-8");Object trace=request.getAttribute("traceId");String traceId=trace==null?UUID.randomUUID().toString():trace.toString();try{response.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"message\":\"请先登录\",\"traceId\":\""+traceId+"\"}");}catch(Exception ignored){}return false;
  }

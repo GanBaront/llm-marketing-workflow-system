@@ -2,7 +2,7 @@
 export const labels = {
   image: '原始图片', text: '提示词', category: '品类指引', cutout: '智能抠图',
   background: '换背景', details: '商品图', copy: '宣传文案', retouch: '产品精修',
-  watermark: '去除水印', remix: '爆款复刻',
+  watermark: '去除水印', remix: '参考样式',
 } as const
 export type Kind = keyof typeof labels
 export const source = (kind: Kind) => ['image', 'text', 'category'].includes(kind)

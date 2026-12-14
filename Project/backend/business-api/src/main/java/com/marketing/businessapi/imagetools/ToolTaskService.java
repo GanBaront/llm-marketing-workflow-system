@@ -59,7 +59,7 @@ class ToolTaskService {
         try {
             if (tasks.startTool(id)) store.completeTool(id, job.render().get());
         } catch (RuntimeException failure) {
-            tasks.failTask(id, "IMAGE_TASK_FAILED", "图片生成或保存失败，请稍后重试。");
+            tasks.failTask(id, failure instanceof com.marketing.businessapi.generation.AiOrchestratorClient.AiOrchestratorException ai ? ai.errorCode() : "IMAGE_TASK_FAILED", "图片生成或保存失败，请稍后重试。");
         }
     }
 

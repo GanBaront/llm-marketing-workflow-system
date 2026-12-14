@@ -1,7 +1,7 @@
-"""爆款复刻：把参考爆款图的画面搬到商家的商品上。
+"""参考样式：结合参考图的风格与商家的商品图生成新图。
 
 生成走「图片工具」的同步模式：一次请求 = 一张参考图 + 商家的商品实拍图（1–5 张），
-图像模型回答一张复刻成图。多张参考图由前端逐张调用。
+图像模型回答一张商品图。多张参考图由前端逐张调用。
 
 链接解析分两层，尽力而为：
 1. 静态抓取：直接请求商品页 HTML。除 og:image 和脚本里的图片地址外，还解析页面内嵌的
@@ -60,13 +60,16 @@ class RemixRequest(BaseModel):
 
 MODE_GUIDES = {
     "FAITHFUL": (
-        "高度复刻",
+        "布局参考",
         "参照图1的整体构图、元素位置、光影与排版结构，把参考图中的商品替换为我的商品："
         "版面结构、元素层次和画面氛围尽量贴近参考图，细节允许轻微差异；"
-        "参考图中原有的商品外观不得残留。",
+        "除非统一生成要求另有指定（如无字），图1有标题、卖点等版面文案时必须保留文字，"
+        "按原位置、字号层级、颜色和对齐方式清晰排印，不能只生成商品和背景。"
+        "通用文案尽量保留原文，商品专属信息按我的商品和提供的文案替换，禁止照搬他牌信息或虚构功效。"
+        "图1无文案时不添加文字。参考图中原有的商品外观不得残留。",
     ),
     "STYLE": (
-        "参考风格",
+        "风格参考",
         "图1仅作为画面风格与构图参考，不要照搬参考图中的商品；"
         "根据我的商品类型、风格与配色，自动匹配适合的色系、背景和道具，"
         "把我的商品放进同等质感的画面里，呈现自然逼真。",
@@ -85,7 +88,7 @@ def remix_prompt(request: RemixRequest, product_count: int) -> str:
     shown = "图2" if product_count == 1 else f"图2到图{product_count + 1}"
     requirements = request.requirements.strip()
     return (
-        f"图1是参考商品图，{shown}是我的商品实拍图。复刻程度——{mode_label}：{mode_guide}"
+        f"图1是参考商品图，{shown}是我的商品实拍图。参考方式——{mode_label}：{mode_guide}"
         f"{KIND_GUIDES[request.kind]}"
         "沿用图1的景别、拍摄角度和裁切边界，保持被摄部位在画面中的位置和占比。"
         "图1若是局部特写，仅展示我的商品的对应部位，例如鞋底纹路对应我这双鞋的鞋底纹路；"
@@ -93,7 +96,7 @@ def remix_prompt(request: RemixRequest, product_count: int) -> str:
         "图1若展示全貌，则按图1的视角展示我的商品全貌。"
         f"{shown}是画面中唯一的商品来源，商品必须与实拍图完全一致："
         "可见部位的颜色、材质、形状、包装和已有标识都以我的实拍图为准，不得移植参考商品的纹理或标识。"
-        + (f"统一复刻要求：{requirements}。" if requirements else "")
+        + (f"统一生成要求：{requirements}。" if requirements else "")
         + "真实摄影质感。"
     )
 
@@ -229,7 +232,7 @@ GALLERY_KEYS = ("gallery", "thumb_url", "hd_thumb", "image_url", "images", "item
                 "pic_url", "main_img", "img_url", "slider", "goods_img", "detail_img", "img")
 # 商品视频相关的键：视频封面/截图帧不是可用的参考图，全部跳过。
 VIDEO_KEYS = ("video",)
-# 评论区相关的键与接口标记：买家秀/评价图不是商家要复刻的素材，全部跳过。
+# 评论区相关的键与接口标记：买家秀/评价图不是商家要参考的素材，全部跳过。
 REVIEW_KEYS = ("rate", "review", "comment", "pingjia", "evaluation", "append", "评价")
 REVIEW_URL_MARKS = ("rate", "review", "comment", "pingjia", "evaluation", "append")
 # 「其他商品」的内容子树：推荐位、促销楼层、榜单、搜索结果等。这些键下面的图片是别的

@@ -1,0 +1,21 @@
+:root{--accent:#6558f5;--soft:color-mix(in srgb,var(--accent) 10%,var(--paper));--paper:#fff;--ink:#202338;--muted:#68738b;--hair:#e6e9f1;--back:#f5f6fa}
+html.dark{color-scheme:dark;--paper:#202635;--ink:#edf0f8;--muted:#b3bdd3;--hair:#363e50;--back:#151a26;--soft:color-mix(in srgb,var(--accent) 23%,var(--paper))}
+html:root,html.dark{--el-color-primary:var(--accent);--el-color-primary-light-3:color-mix(in srgb,var(--accent) 75%,white);--el-color-primary-light-9:var(--soft);--el-color-primary-dark-2:color-mix(in srgb,var(--accent) 82%,black)}
+html.still *,html.still *::before,html.still *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+.rail .marker,.rail .logo,.rail .popup [data-current=true]{background:linear-gradient(108deg,color-mix(in srgb,var(--accent) 90%,white),color-mix(in srgb,var(--accent) 82%,#173058))!important}
+.rail.light{--ink:#4e5a71;background:#fff;color:#1c263d;border-right:1px solid #e2e6ef}
+.rail.light :is(.heading,small,.fold){color:#76839b}
+.rail.light .workspace{border-color:#e8eaf0}
+.rail.light :is(.row,.workspace,.fold):hover,.rail.light .parent{color:var(--accent);background-color:#6558f510}
+.rail.light [data-current=true],.rail.light [data-current=true]:hover{color:#fff}
+.rail.light footer,.rail.light .sublist:before{border-color:#e2e6ef}
+.rail.light .popup,.rail.light .lifted{background:#fff;border-color:#e2e6ef}
+.rail.light .popup strong{color:#52617c}
+html.dark :is(.main-column,.main-content,.app-shell){background:var(--back);color:var(--ink)}
+html.dark .main-column :is(.studio-home .tool,.topbar,.table-card,.card,.panel,.toolbar,.filter-bar,.review-card,.project-card,.workbench-panel,.tool-card,.form-panel,.preview-panel,.library-panel,.stat-card,.dashboard-card,.project-list article,.el-card){background:var(--paper);color:var(--ink);border-color:var(--hair)}
+html.dark .main-column :is(h1,h2,h3,.profile-button,.breadcrumbs strong,.page-heading,.page-header){color:var(--ink)}
+html.dark .main-column :is(.breadcrumbs,.page-heading p,.page-header p){color:var(--muted)}
+html.dark .inbox,html.dark .inbox :is(.fresh,select){background:var(--paper);color:var(--ink)}
+html.dark .inbox :is(.entry,nav,button){border-color:var(--hair);color:var(--ink)}
+html.dark .inbox button:hover:not(:disabled){background:var(--soft)}
+.profile-name{max-width:15ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

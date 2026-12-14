@@ -55,7 +55,13 @@ public class MaterialsController {
         String path = paths.getFirst();
         if (path == null) throw new ResponseStatusException(HttpStatus.GONE,"素材已删除");
         Path file=root.resolve(path).normalize(); if(!file.startsWith(root)||!Files.exists(file)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材文件不存在");
-        try { String mime=Files.probeContentType(file); return ResponseEntity.ok().contentType(MediaType.parseMediaType(mime==null?"application/octet-stream":mime)).body(Files.readAllBytes(file)); }
+        try {
+            byte[] bytes = Files.readAllBytes(file);
+            // Older workflow previews can contain PNG bytes under a .jpg filename.
+            var format = ImageFormat.detect(bytes);
+            var type = format == null ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(format.mime());
+            return ResponseEntity.ok().contentType(type).body(bytes);
+        }
         catch(Exception e){ throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件读取失败"); }
     }
     @PutMapping("/{id}") public void update(@PathVariable String id,@RequestBody Update update) {
@@ -75,14 +81,8 @@ public class MaterialsController {
     }
     private boolean validImageSignature(MultipartFile file,String mime) {
         try {
-            byte[] b=file.getBytes();
-            return switch(mime) {
-                case "image/jpeg" -> b.length>2 && (b[0]&255)==255 && (b[1]&255)==216;
-                case "image/png" -> b.length>8 && (b[0]&255)==137 && b[1]=='P' && b[2]=='N' && b[3]=='G';
-                case "image/gif" -> b.length>6 && b[0]=='G' && b[1]=='I' && b[2]=='F';
-                case "image/webp" -> b.length>12 && b[0]=='R' && b[1]=='I' && b[2]=='F' && b[3]=='F' && b[8]=='W' && b[9]=='E' && b[10]=='B' && b[11]=='P';
-                default -> false;
-            };
+            var format = ImageFormat.detect(file.getBytes());
+            return format != null && format.mime().equals(mime);
         } catch(Exception e) { return false; }
     }
 }
