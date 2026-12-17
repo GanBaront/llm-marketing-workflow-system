@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { can, isPersonal } from '../../shared/workspace'
 import ProjectArchive from "../workflows/ProjectArchive.vue"
 // 组件职责：任务中心页，以表格分页展示 AI 生成任务列表（商品、生成类型、状态、进度、阶段/错误），并提供任务详情抽屉展示文案结果、图片结果、质量检查和工作流追踪。
 // 主要交互：按关键词/商品/状态筛选，列表中有活跃任务时每 5 秒静默刷新，详情抽屉对处理中任务每 3 秒轮询，支持复制文案和通过 URL 参数 taskId 直达详情。
 import { watch, computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElImageViewer, ElMessage, ElMessageBox } from 'element-plus'
+import PublicationButton from '../reviews/PublicationButton.vue'
+import { ElImageViewer, ElMessage, ElMessageBox, vLoading } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { Check, Clipboard, Clock3, RefreshCw } from 'lucide-vue-next'
+import { isAxiosError } from 'axios'
 import { catalogApi, type Product } from '../../shared/api/catalog'
-import { generationApi, type GenerationTask, type GenerationTaskSummary, type TaskStatus } from '../../shared/api/generation'
+import { generationApi, type GenerationCandidate, type GenerationTask, type GenerationTaskSummary, type TaskStatus } from '../../shared/api/generation'
 import WorkflowTracePanel from './WorkflowTracePanel.vue'
 import ProductImageResults from '../studio/ProductImageResults.vue'
 
@@ -71,7 +74,11 @@ async function removeTask(row: Pick<GenerationTaskSummary, 'taskId' | 'status'>)
     ElMessage.success('任务及生成素材已删除')
     await Promise.all([load(), archive.value?.load()])
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error('删除请求未完成，请刷新后重试。')
+    if (error === 'cancel' || error === 'close') return
+    if (isAxiosError(error) && error.response?.status === 409) {
+      ElMessage.error(isPersonal.value ? '任务包含已登记发布的内容，无法删除。' : '任务包含已通过审核或已登记发布的内容，无法删除。')
+      await Promise.all([load(), archive.value?.load()])
+    } else ElMessage.error('删除请求未完成，请刷新后重试。')
   } finally { deleting.value = '' }
 }
 
@@ -149,9 +156,7 @@ function closeDetail() {
   if (route.query.taskId) void router.replace({query: {...route.query, taskId: undefined}})
 }
 
-async function copyResult() {
-  const candidate = detailCandidate.value
-  if (!candidate) return
+async function copyResult(candidate: GenerationCandidate) {
   const text = [candidate.copyTitle, candidate.copyBody, candidate.hashtags.join(' ')].filter(Boolean).join('\n\n')
   try { await navigator.clipboard.writeText(text); ElMessage.success('文案已复制') }
   catch { ElMessage.error('复制失败，请检查浏览器剪贴板权限') }
@@ -175,7 +180,7 @@ const projectFiltered=ref(false)
       <div><span class="eyebrow">执行记录</span><h1>任务中心</h1><p>查看生成任务进度、失败原因和已保存的文案与图片。</p></div>
       <el-button :loading="loading" @click="load"><RefreshCw :size="15" />刷新</el-button>
     </header>
-<ProjectArchive ref="archive" mode="tasks" @remove="removeTask" @filter="projectFiltered=$event"/>
+    <ProjectArchive v-if="can('workflow.read')" ref="archive" mode="tasks" @remove="removeTask" @filter="projectFiltered=$event"/>
 
     <template v-if="!projectFiltered"><section class="filter-bar">
       <el-input v-model="keyword" clearable placeholder="搜索任务编号或商品名称" @keyup.enter="search" />
@@ -195,7 +200,7 @@ const projectFiltered=ref(false)
         <el-table-column label="当前阶段 / 错误" min-width="190" show-overflow-tooltip><template #default="scope">{{ scope.row.errorCode || (scope.row.stage === 'COMPLETED' ? '已完成' : scope.row.stage) || '—' }}</template></el-table-column>
         <el-table-column label="更新时间" width="180"><template #default="scope">{{ formatDate(scope.row.updatedAt) }}</template></el-table-column>
         <el-table-column label="操作" width="172" fixed="right"><template #default="scope"><el-button link type="primary" @click="openDetail(scope.row)">查看详情</el-button>
-          <el-button link type="danger" :disabled="!!deleting" :loading="deleting === scope.row.taskId" @click="removeTask(scope.row)">{{ isActive(scope.row.status) ? '取消并删除' : '删除' }}</el-button></template></el-table-column>
+          <el-button v-if="can('task.write') && scope.row.editable" link type="danger" :disabled="!!deleting" :loading="deleting === scope.row.taskId" @click="removeTask(scope.row)">{{ isActive(scope.row.status) ? '取消并删除' : '删除' }}</el-button></template></el-table-column>
       </el-table>
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="load" /></div>
     </section>
@@ -220,11 +225,34 @@ const projectFiltered=ref(false)
             </div>
           </section>
           <ProductImageResults v-else-if="taskDetail.imageInput" :task="taskDetail" show-input @retried="loadDetail()"/>
-          <section v-else-if="detailCandidate" class="result-section"><div class="section-heading"><h2>生成文案</h2><el-button link type="primary" @click="copyResult"><Clipboard :size="14" />复制</el-button></div><h3>{{ detailCandidate.copyTitle }}</h3><p class="copy-body">{{ detailCandidate.copyBody }}</p><div class="hashtags">{{ detailCandidate.hashtags.join('　') }}</div></section>
+          <template v-else>
+            <section v-for="candidate in taskDetail.result?.candidates" :key="candidate.id" class="result-section">
+              <div class="section-heading">
+                <h2>生成文案</h2>
+                <div>
+                  <PublicationButton v-if="isPersonal && taskDetail.status === 'SUCCEEDED' && taskDetail.mode === 'TEXT_ONLY'" kind="copy"
+                    :id="candidate.id" :published="candidate.published" @registered="candidate.published = true; load()" />
+                  <el-button link type="primary" @click="copyResult(candidate)"><Clipboard :size="14" />复制</el-button>
+                </div>
+              </div>
+              <h3>{{ candidate.copyTitle }}</h3>
+              <p class="copy-body">{{ candidate.copyBody }}</p>
+              <div class="hashtags">{{ candidate.hashtags.join('　') }}</div>
+            </section>
+          </template>
           <section v-if="taskDetail.result?.qualityChecks.length" class="result-section"><h2>质量检查（辅助提示）</h2><div v-for="check in taskDetail.result.qualityChecks" :key="check.name" class="check-row"><Check :size="15" :class="check.passed ? 'passed' : 'failed'" /><span>{{ check.name }}</span><small>{{ check.message }}</small></div></section>
           <div v-if="taskDetail.status === 'SUCCEEDED' && !detailCandidate && !taskDetail.imageInput" class="detail-empty">任务已完成，但没有可展示的文案候选。</div>
           <WorkflowTracePanel v-if="taskDetail.workflowTrace" :trace="taskDetail.workflowTrace" />
-          <div class="review-note">生成内容仅供参考，正式使用前请人工核对商品事实。</div>
+          <div class="review-note">
+            <span v-if="isPersonal">生成内容仅供参考，使用前请核对商品事实。</span>
+            <template v-else>
+              团队内容需通过审核后才能登记发布。
+              <router-link v-if="(can('review') || can('publish')) && taskDetail.result"
+                :to="{ path: '/reviews', query: { taskId: taskDetail.taskId, kind: taskDetail.mode === 'TEXT_ONLY' ? 'copy' : 'images' } }">
+                {{ can('review') ? '查看审核记录' : '查看可发布内容' }}
+              </router-link>
+            </template>
+          </div>
         </template>
       </div>
       <ElImageViewer v-if="previewUrl" :url-list="[previewUrl]" teleported hide-on-click-modal @close="previewUrl = ''" />

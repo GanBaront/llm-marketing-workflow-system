@@ -4,6 +4,8 @@
  */
 package com.marketing.businessapi.generation;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -18,6 +20,8 @@ public class GenerationTaskExecutorConfiguration {
         return new ThreadPoolExecutor(
                 4, 4, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(20),
-                new ThreadPoolExecutor.AbortPolicy());
+                new ThreadPoolExecutor.AbortPolicy()) {
+            @Override public void execute(Runnable command) { super.execute(Workspace.capture(command)); }
+        };
     }
 }

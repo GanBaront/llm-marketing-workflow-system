@@ -3,6 +3,8 @@ import { ref,computed,onMounted } from 'vue'
 import { onBeforeRouteLeave,onBeforeRouteUpdate } from 'vue-router'
 import { ElMessage,ElMessageBox } from 'element-plus'
 import { http } from '../../shared/api/http'
+import CredentialInput from '../auth/CredentialInput.vue'
+import { passwordHint, strongPassword, validPassword } from '../auth/credentials'
 import { date,errorText,me } from './preferences'
 const props=defineProps<{tab:string}>()
 const nickname=ref(me.nickname),avatar=ref(me.avatar),busy=ref(false),upload=ref<HTMLInputElement>()
@@ -43,6 +45,8 @@ async function save(){
       nickname.value=fields.nickname
       ElMessage.success('个人资料已保存')
     }else{
+      if(!validPassword(current.value))return ElMessage.warning('请输入当前密码')
+      if(!strongPassword(replacement.value))return ElMessage.warning(passwordHint)
       if(replacement.value!==confirm.value)return ElMessage.warning('两次输入的新密码不一致')
       await http.put('/v1/settings/password',{current:current.value,replacement:replacement.value})
       current.value=replacement.value=confirm.value=''
@@ -77,9 +81,9 @@ onMounted(()=>{if(props.tab==='security')void load()})
 </form>
 <template v-else>
   <form @submit.prevent="save">
-    <label class="field">当前密码<input type="password" v-model="current" required autocomplete="current-password"></label>
-    <label class="field">新密码<input type="password" v-model="replacement" required minlength="10" autocomplete="new-password"><small>至少 10 位，包含大小写字母、数字和符号，最多 72 字节。修改成功后其他设备会退出。</small></label>
-    <label class="field">确认新密码<input type="password" v-model="confirm" required autocomplete="new-password"></label>
+    <label class="field">当前密码<CredentialInput type="password" v-model="current" required autocomplete="current-password"/></label>
+    <label class="field">新密码<CredentialInput type="password" v-model="replacement" required minlength="10" autocomplete="new-password"/><small>{{ passwordHint }}。修改成功后其他设备会退出。</small></label>
+    <label class="field">确认新密码<CredentialInput type="password" v-model="confirm" required autocomplete="new-password"/></label>
     <button class="primary" :disabled="busy">修改密码</button>
   </form>
   <div class="line"><h3>最近登录记录</h3><button class="minor" @click="revoke">退出其他设备</button></div>

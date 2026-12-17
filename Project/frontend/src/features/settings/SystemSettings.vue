@@ -2,9 +2,10 @@
 import { onMounted,ref,computed } from 'vue'
 import { ElMessage,ElMessageBox } from 'element-plus'
 import { http } from '../../shared/api/http'
-import { me,date,errorText,orderReset } from './preferences'
+import { currentWorkspace } from '../../shared/workspace'
+import { me,date,errorText,layoutReset } from './preferences'
 const props=defineProps<{tab:string}>()
-interface User {id:string;account:string;nickname:string;status:string;locked:boolean;administrator:boolean;review:boolean;publish:boolean;protectedUser:boolean;lastLogin:string}
+interface User {id:string;account:string;nickname:string;status:string;locked:boolean;administrator:boolean;protectedUser:boolean;lastLogin:string}
 interface Task {mode:string;total:number;success:number;failed:number;seconds:number|null}
 interface StorageRow {category:string;amount:number;bytes:number}
 const users=ref<User[]>([]),keyword=ref(''),editing=ref<User>(),busy=ref(false),error=ref('')
@@ -31,17 +32,17 @@ async function update(){
   try{await ElMessageBox.confirm('确认更新「'+u.account+'」的状态和权限？禁用账号会同时终止其登录会话。','更新用户权限')}catch{return}
   busy.value=true
   try{
-    await http.put('/v1/settings/admin/users/'+encodeURIComponent(u.id),{enabled:u.status==='ACTIVE',administrator:u.administrator,review:u.review,publish:u.publish})
+    await http.put('/v1/settings/admin/users/'+encodeURIComponent(u.id),{enabled:u.status==='ACTIVE',administrator:u.administrator})
     editing.value=undefined
     ElMessage.success('用户权限已更新')
     await load()
   }catch(e){ElMessage.error(errorText(e))}finally{busy.value=false}
 }
 async function clear(){
-  try{await ElMessageBox.confirm('清除本账号在此浏览器保存的菜单顺序和侧栏布局缓存？已同步的偏好、登录状态和素材会保留。','清理本地缓存')}catch{return}
+  try{await ElMessageBox.confirm('清除本账号在此浏览器保存的侧栏宽度和折叠状态？已同步的偏好、登录状态和素材会保留。','清理本地缓存')}catch{return}
   try{
     localStorage.removeItem('studio.sidebar.v1:'+me.account)
-    orderReset.value++
+    layoutReset.value++
     ElMessage.success('侧栏布局缓存已清理')
   }catch{ElMessage.error('浏览器禁止访问本地存储')}
 }
@@ -51,28 +52,25 @@ onMounted(load)
 <p v-if="error" role="alert">{{error}} <button class="minor" @click="load">重试</button></p>
 <p v-else-if="busy">正在读取…</p>
 <template v-else-if="tab==='storage'">
-  <div class="stat"><small>共享素材库 · 有效文件合计</small><strong>{{bytes(total)}}</strong></div>
+  <div class="stat"><small>{{currentWorkspace.name}} · 有效文件合计</small><strong>{{bytes(total)}}</strong></div>
   <div v-for="s in storage" :key="s.category" class="field">
     <div>{{s.category}} · {{s.amount}} 个 · {{bytes(s.bytes)}}</div><progress :value="s.bytes" :max="total||1"></progress>
   </div>
   <p>按素材记录统计，已排除已删除的文件。进度条表示各类素材占比。</p>
-  <h3>当前浏览器</h3><div class="line">菜单排序与侧栏布局缓存<button class="minor" @click="clear">清理缓存</button></div>
+  <h3>当前浏览器</h3><div class="line">侧栏布局缓存<button class="minor" @click="clear">清理缓存</button></div>
 </template>
 <template v-else-if="tab==='users'">
   <label class="field">查找用户<input v-model="keyword" type="search" placeholder="账号或昵称"></label>
   <div class="line" v-for="u in results" :key="u.id">
-    <div><strong>{{u.nickname||u.account}}</strong><small>{{u.account}} · {{u.administrator?'管理员':'普通用户'}} · {{u.status!=='ACTIVE'?'已禁用':u.locked?'已锁定':'正常'}}</small><small>最近登录 {{date(u.lastLogin)}}</small></div>
+    <div><strong>{{u.nickname||u.account}}</strong><small>{{u.account}} · {{u.administrator?'平台管理员':'普通用户'}} · {{u.status!=='ACTIVE'?'已禁用':u.locked?'已锁定':'正常'}}</small><small>最近登录 {{date(u.lastLogin)}}</small></div>
     <button class="minor" :disabled="u.protectedUser" @click="editing={...u}">{{u.protectedUser?'受保护':'编辑权限'}}</button>
   </div>
   <p v-if="!results.length">未找到匹配账号</p>
   <el-dialog v-if="editing" v-model="editingOpen" :title="editing.account+' · 账号权限'" width="min(460px,94vw)" append-to-body>
     <div class="settings">
       <label class="line">启用账号<input type="checkbox" v-model="editing.status" true-value="ACTIVE" false-value="DISABLED"></label>
-      <label class="line">系统管理员<input type="checkbox" v-model="editing.administrator"></label>
-      <template v-if="!editing.administrator">
-        <label class="line">知识库审核<input type="checkbox" v-model="editing.review"></label>
-        <label class="line">知识库发布<input type="checkbox" v-model="editing.publish"></label>
-      </template><p v-else>管理员拥有知识审核、发布、用户管理及全部工作流访问权限。</p>
+      <label class="line">平台管理员<input type="checkbox" v-model="editing.administrator"></label>
+      <p>平台管理员负责用户和 AI 服务管理。组织内的业务权限由各组织单独分配。</p>
       <div class="actions"><button class="minor" @click="editing=undefined">取消</button><button class="primary" @click="update">保存修改</button></div>
     </div>
   </el-dialog>

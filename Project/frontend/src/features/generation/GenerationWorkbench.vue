@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can, isPersonal } from '../../shared/workspace'
 import ProductAssetLibrary from "../studio/ProductAssetLibrary.vue"
 // 组件职责：宣传文案生成工作台，左侧为创作设置（选择商品、上传关联物料、目标平台、语气、补充要求），右侧展示任务进度与生成的候选文案、标签和质量检查结果。
 // 主要交互：支持从营销活动带参进入（固定商品与渠道）、提交生成任务并轮询状态、切换候选方案、复制文案、失败重试与重新生成。
@@ -90,7 +91,7 @@ onMounted(loadProducts)
             <button type="button" @click="loadProducts">重试</button>
           </div>
           <div v-else-if="!productLoading && products.length === 0" class="inline-empty">
-            当前没有可用于生成的商品，请先添加商品。
+            当前没有可用于生成的商品，{{ can('catalog.write') ? '请先添加商品。' : '请联系有权限的成员添加商品。' }}
           </div>
           <el-select
             v-else
@@ -109,7 +110,7 @@ onMounted(loadProducts)
           </el-select>
           <small v-if="selectedProductId && !productError" class="field-hint">
             <Check :size="12" />仅使用已确认商品事实
-            <router-link class="manage-link" to="/products">管理商品资料</router-link>
+            <router-link class="manage-link" to="/products">{{ can('catalog.write') ? '管理商品资料' : '查看商品资料' }}</router-link>
           </small>
         </div>
         <div class="field">
@@ -146,7 +147,7 @@ onMounted(loadProducts)
         <p v-if="requirements.length > requirementsLimit" role="alert">补充要求共 {{ requirements.length }} 字，请缩短至 {{ requirementsLimit }} 字以内。</p>
         <div class="config-note">
           <Sparkles :size="14" />
-          <span>仅使用已确认商品事实生成文案；结果发布前请人工核验</span>
+          <span>仅使用已确认商品事实生成文案，{{ isPersonal ? '使用前请核对结果' : '登记发布前需由其他成员审核' }}</span>
         </div>
       </section>
       <section class="result-panel panel" aria-labelledby="result-title">
@@ -228,7 +229,7 @@ onMounted(loadProducts)
           <div class="empty-steps"><span><i>1</i>选择商品</span><b /><span><i>2</i>完善创作要求</span><b /><span><i>3</i>提交生成任务</span></div>
         </div>
         <div class="result-footer">
-          <div><span class="footer-dot" />生成结果发布前需人工核验</div>
+          <div><span class="footer-dot" />{{ isPersonal ? '使用前请核对结果' : '文案审核通过后可登记发布' }}</div>
           <span v-if="task?.taskId">任务编号：{{ task.taskId }}</span>
         </div>
       </section>

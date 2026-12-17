@@ -19,7 +19,7 @@ const empty={userId:'',account:'',nickname:'',avatar:'',registered:'',administra
 export const me=reactive({...empty})
 export const pref=reactive(defaults())
 export const ready=ref(false), problem=ref(false), saving=ref(false), unsaved=ref(false)
-export const orderReset=ref(0)
+export const layoutReset=ref(0)
 const system=matchMedia('(prefers-color-scheme: dark)')
 function apply(){
   const root=document.documentElement

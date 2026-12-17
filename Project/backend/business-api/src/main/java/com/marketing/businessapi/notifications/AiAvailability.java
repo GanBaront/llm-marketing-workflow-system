@@ -40,7 +40,7 @@ class AiAvailability {
         } catch (RestClientException unavailable) {
             // A single missed probe during a restart does not warrant a notification.
         }
-        if (++failures==2) inbox.send(admin,"health:"+UUID.randomUUID(),"SERVICE","AI 服务异常",
+        if (++failures==2) inbox.send(new Inbox.Scope("p:"+admin,null),admin,"health:"+UUID.randomUUID(),"SERVICE","AI 服务异常",
                 "连续两次健康检查失败，请检查 AI 编排服务。","/tasks",true);
     }
 }

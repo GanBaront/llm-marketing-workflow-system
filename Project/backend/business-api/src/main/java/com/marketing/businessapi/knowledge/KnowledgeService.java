@@ -4,6 +4,8 @@
  */
 package com.marketing.businessapi.knowledge;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import com.marketing.businessapi.knowledge.KnowledgeModels.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,9 +40,9 @@ public class KnowledgeService {
         Viewer actor = access.viewer(user);
         String id = "kb_" + request.requestId();
         jdbc.update("""
-                INSERT INTO knowledge_articles(article_id,category,created_by) VALUES(?,?,?)
+                INSERT INTO knowledge_articles(space_id,space_department,article_id,category,created_by) VALUES(?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE article_id=knowledge_articles.article_id
-                """, id, request.category().strip(), user);
+                """, Workspace.key(),Workspace.department(),id, request.category().strip(), user);
         var head = catalog.lock(id);
         require(head.creator().equals(user) && head.category().equals(request.category().strip()), "创建请求标识已被使用");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_versions WHERE article_id=?", Integer.class, id) == 0) {
@@ -64,8 +66,16 @@ public class KnowledgeService {
                 UPDATE knowledge_versions SET title=?,channel=?,body=?,revision=revision+1
                 WHERE article_id=? AND version_no=?
                 """, draft.title().strip(), clean(draft.channel()), draft.body().strip(), id, version);
+        recordContributor(user,id,version,false);
         touch(id);
         return catalog.detail(id, actor);
+    }
+
+    private void recordContributor(String user, String id, int version, boolean submitted) {
+        jdbc.update("""
+                INSERT INTO knowledge_contributors(article_id,version_no,user_id,submitted) VALUES(?,?,?,?)
+                ON DUPLICATE KEY UPDATE submitted=VALUES(submitted)
+                """,id,version,user,submitted);
     }
 
     public Detail revise(String user, String id, NextVersion request) {
@@ -90,15 +100,18 @@ public class KnowledgeService {
         var current = state(id, version, decision.revision());
         switch (decision.action()) {
             case SUBMIT -> {
+                Workspace.require(Workspace.can("knowledge.write") && !Workspace.personal());
                 author(actor, current);
                 require(current.status() == Status.DRAFT, "仅草稿可提交");
+                recordContributor(user,id,version,true);
                 jdbc.update("""
                         UPDATE knowledge_versions SET status='PENDING',submitted_at=NOW(3),revision=revision+1
                         WHERE article_id=? AND version_no=?
                         """, id, version);
             }
             case APPROVE, REJECT -> {
-                permit(actor.canReview() && (access.isAdministrator(user) || !user.equals(current.author())), "需要其他指定审核人审核此稿");
+                permit(actor.canReview() && !user.equals(current.author()) && !current.contributed(),
+                        "请由未参与该版本编写和提交的审核员处理");
                 require(current.status() == Status.PENDING, "此版本未处于待审核状态");
                 String note = clean(decision.comment());
                 boolean reject = decision.action() == Action.REJECT;
@@ -110,7 +123,8 @@ public class KnowledgeService {
             }
             case PUBLISH -> {
                 permit(actor.canPublish(), "需要指定发布人发布资料");
-                require(head.latest() == version && current.status() == Status.APPROVED, "仅审核通过的当前修订可发布");
+                boolean direct = Workspace.personal() && EnumSet.of(Status.DRAFT,Status.PENDING,Status.REJECTED).contains(current.status());
+                require(head.latest() == version && (direct || current.status() == Status.APPROVED), "当前修订尚不可发布");
                 if (head.published() != null) retire(id, head.published(), user);
                 jdbc.update("""
                         UPDATE knowledge_versions SET status='PUBLISHED',publisher_id=?,published_at=NOW(3),
@@ -136,11 +150,16 @@ public class KnowledgeService {
                 """, user, id, version);
     }
 
-    private record State(Status status, String author, int revision) {}
+    private record State(Status status, String author, int revision,boolean contributed) {}
 
     private State state(String id, int version, Integer revision) {
-        var rows = jdbc.query("SELECT status,author_id,revision FROM knowledge_versions WHERE article_id=? AND version_no=?",
-                (r, n) -> new State(Status.valueOf(r.getString(1)), r.getString(2), r.getInt(3)), id, version);
+        var rows = jdbc.query("""
+                SELECT status,author_id,revision,EXISTS(
+                    SELECT 1 FROM knowledge_contributors k WHERE k.article_id=v.article_id
+                    AND k.version_no=v.version_no AND k.user_id=?)
+                FROM knowledge_versions v WHERE article_id=? AND version_no=?
+                """,
+                (r, n) -> new State(Status.valueOf(r.getString(1)), r.getString(2), r.getInt(3),r.getBoolean(4)), Workspace.user(),id, version);
         if (rows.isEmpty()) throw KnowledgeCatalog.missing();
         State result = rows.getFirst();
         require(revision == null || revision == result.revision(), "资料已被更新，请刷新后重试");
@@ -152,7 +171,7 @@ public class KnowledgeService {
     }
 
     private void author(Viewer actor, State current) {
-        permit(access.isAdministrator(actor.userId()) || actor.userId().equals(current.author()), "仅本稿作者可编辑或提交");
+        permit(Workspace.manager() || Workspace.personal() || actor.userId().equals(current.author()), "仅本稿作者可编辑或提交");
     }
 
     private static String clean(String s) { return s == null || s.isBlank() ? null : s.strip(); }

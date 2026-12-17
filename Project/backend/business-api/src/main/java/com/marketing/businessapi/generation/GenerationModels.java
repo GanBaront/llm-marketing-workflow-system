@@ -37,12 +37,22 @@ public final class GenerationModels {
     public record CreateTaskResponse(String taskId, TaskStatus status, OffsetDateTime createdAt) {}
     public record QualityCheck(String name, boolean passed, String message) {}
     public record Candidate(String id, String copyTitle, String copyBody, List<String> hashtags, String imageUrl,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ProductImages.Output> images) {}
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ProductImages.Output> images, boolean published) {
+        public Candidate(String id,String copyTitle,String copyBody,List<String> hashtags,String imageUrl,
+                         List<ProductImages.Output> images) {
+            this(id,copyTitle,copyBody,hashtags,imageUrl,images,false);
+        }
+    }
     public record GenerationResult(List<Candidate> candidates, List<QualityCheck> qualityChecks) {}
     public record TaskResponse(String taskId, TaskStatus status, int progress, String stage,
             GenerationResult result, TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt,
             @JsonInclude(JsonInclude.Include.ALWAYS) WorkflowTrace workflowTrace, GenerationMode mode,
-            ProductImages.Brief imageInput, Integer imageRetryCount) {
+            ProductImages.Brief imageInput, Integer imageRetryCount, boolean editable) {
+        public TaskResponse(String id, TaskStatus status, int progress, String stage, GenerationResult result,
+                TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt, WorkflowTrace trace,
+                GenerationMode mode, ProductImages.Brief input, Integer retries) {
+            this(id,status,progress,stage,result,error,createdAt,updatedAt,trace,mode,input,retries,false);
+        }
         public TaskResponse(String taskId, TaskStatus status, int progress, String stage, GenerationResult result,
                 TaskError error, OffsetDateTime createdAt, OffsetDateTime updatedAt, WorkflowTrace trace) {
             this(taskId, status, progress, stage, result, error, createdAt, updatedAt, trace, null, null, null);
@@ -51,7 +61,7 @@ public final class GenerationModels {
     public record TaskListItem(String taskId, String productId, String productName, boolean productDemo,
             String campaignId, String campaignName,
             GenerationMode mode, TaskStatus status, int progress, String stage, String errorCode,
-            OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+            OffsetDateTime createdAt, OffsetDateTime updatedAt,boolean editable) {}
     public record TaskPage(List<TaskListItem> items, int page, int pageSize, long total) {}
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record CampaignPromptContext(String id, String name, String objective,

@@ -1,7 +1,6 @@
 package com.marketing.businessapi.settings;
 
 import com.marketing.businessapi.auth.AdministratorAccess;
-import com.marketing.businessapi.knowledge.KnowledgeAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,16 +19,14 @@ import java.util.*;
 public class AdminSettings {
     private final JdbcTemplate db;
     private final AdministratorAccess admins;
-    private final KnowledgeAccess knowledge;
     private final RestClient ai;
     private final String token;
 
-    AdminSettings(JdbcTemplate db,AdministratorAccess admins,KnowledgeAccess knowledge,
+    AdminSettings(JdbcTemplate db,AdministratorAccess admins,
                   @Value("${ai-orchestrator.base-url:http://localhost:8000}") String base,
                   @Value("${ai-orchestrator.internal-token:}") String token) {
         this.db=db;
         this.admins=admins;
-        this.knowledge=knowledge;
         this.token=token;
         var transport=new SimpleClientHttpRequestFactory();
         transport.setConnectTimeout(2000);
@@ -39,7 +36,7 @@ public class AdminSettings {
     private void check(String user){
         if(!admins.includes(user))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"需要管理员权限");
     }
-    record Rights(@NotNull Boolean enabled,@NotNull Boolean administrator,@NotNull Boolean review,@NotNull Boolean publish) {}
+    record Rights(@NotNull Boolean enabled,@NotNull Boolean administrator) {}
 
     @GetMapping("/users")
     List<Map<String,Object>> users(@RequestAttribute("authenticatedUserId") String user) {
@@ -52,10 +49,7 @@ public class AdminSettings {
             """);
         for(var row:rows){
             String id=row.get("id").toString();
-            var viewer=knowledge.viewer(id);
             row.put("administrator",admins.includes(id));
-            row.put("review",viewer.canReview());
-            row.put("publish",viewer.canPublish());
             row.put("protectedUser",admins.protectedAccount(id)||user.equals(id));
         }
         return rows;
@@ -72,9 +66,9 @@ public class AdminSettings {
         db.update("UPDATE users SET status=? WHERE user_id=?",rights.enabled()?"ACTIVE":"DISABLED",target);
         if(!rights.enabled())db.update("UPDATE auth_sessions SET revoked_at=NOW(3) WHERE user_id=? AND revoked_at IS NULL",target);
         db.update("""
-            INSERT INTO user_settings(user_id,administrator,can_review,can_publish) VALUES(?,?,?,?)
-            ON DUPLICATE KEY UPDATE administrator=?,can_review=?,can_publish=?
-            """,target,rights.administrator(),rights.review(),rights.publish(),rights.administrator(),rights.review(),rights.publish());
+            INSERT INTO user_settings(user_id,administrator) VALUES(?,?)
+            ON DUPLICATE KEY UPDATE administrator=?
+            """,target,rights.administrator(),rights.administrator());
     }
 
     record Models(String copy,String image,String vision,Map<String,Long> calls) {}

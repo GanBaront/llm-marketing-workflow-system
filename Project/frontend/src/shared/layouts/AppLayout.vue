@@ -11,6 +11,7 @@ import { useRouter } from 'vue-router'
 import AppSidebar from './AppSidebar.vue'
 import { provideRunningWorkbenches, workbenchKey } from '../runningWorkbench'
 import { http } from '../api/http'
+import { clearWorkspace, currentWorkspace } from '../workspace'
 import NotificationBell from './NotificationBell.vue'
 import { ChevronDown } from 'lucide-vue-next'
 
@@ -49,17 +50,19 @@ async function logout() {
   try {
     await http.post('/v1/auth/logout')
   } finally {
+    clearWorkspace()
     await router.replace('/login')
   }
 }
-const pageTitle = computed(() => String(route.meta.title ?? '工作台'))
+const pageTitle = computed(() => route.path === '/organizations' && currentWorkspace.value.permissions.includes('manage')
+  ? '组织管理' : String(route.meta.title ?? '工作台'))
 </script>
 
 <template>
   <div class="app-shell">
     <AppSidebar v-if="ready||problem" :account="me.account" />
     <section class="main-column">
-      <header class="topbar"><div class="breadcrumbs"><span>工作空间</span><span class="crumb-sep">/</span><strong>{{ pageTitle }}</strong></div><div class="top-actions"><NotificationBell/><div class="top-divider" />
+      <header class="topbar"><div class="breadcrumbs"><span class="space-label" :title="currentWorkspace.name">{{currentWorkspace.name}}</span><span class="crumb-sep">/</span><strong>{{ pageTitle }}</strong></div><div class="top-actions"><NotificationBell/><div class="top-divider" />
         <el-dropdown trigger="click" placement="bottom-end" @command="command">
           <button type="button" class="profile-button" :aria-label="account + ' 的账号菜单'">
             <img v-if="me.avatar" class="profile-avatar" :src="me.avatar" alt=""/><span v-else class="profile-avatar">{{ account.slice(0,1).toUpperCase() }}</span>
@@ -90,6 +93,9 @@ const pageTitle = computed(() => String(route.meta.title ?? '工作台'))
 @use '../../styles/variables' as *;
 .app-shell{height:100vh;height:100dvh;display:flex;overflow:hidden;background:$page-bg}
 .profile-avatar{display:grid;place-items:center;background:#edeaff;color:$brand;font-weight:700;font-size:12px}
+.main-column .breadcrumbs{min-width:0;white-space:nowrap;margin-right:12px;overflow:hidden}
+.space-label{max-width:32ch;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){.main-column .breadcrumbs{gap:5px}.main-column .top-actions{gap:8px}.main-column .space-label{min-width:2em}.main-column .breadcrumbs strong{overflow:hidden;text-overflow:ellipsis}}
 .main-column{min-width:0;flex:1;display:flex;flex-direction:column}.topbar{height:64px;flex:none;background:#fff;border-bottom:1px solid $border;display:flex;align-items:center;justify-content:space-between;padding:0 30px}.breadcrumbs{display:flex;align-items:center;gap:10px;font-size:12px;color:$text-muted}.breadcrumbs strong{font-weight:550;color:$text-primary}.crumb-sep{color:#c8ccd5}.top-actions{display:flex;align-items:center;gap:17px}.top-divider{height:23px;width:1px;background:$border}.profile-button{display:flex;align-items:center;gap:9px;border:0;background:transparent;color:$text-primary;font-size:12px}.profile-avatar{border-radius:50%;width:30px;height:30px}.main-content{flex:1;overflow:auto;padding:26px 30px 36px}
 @media(max-width:900px){.topbar{padding:0 20px}.main-content{padding:22px 20px}}
 @media(max-width:680px){.topbar{height:56px;padding:0 14px}.main-content{padding:18px 14px}.profile-name{display:none}}

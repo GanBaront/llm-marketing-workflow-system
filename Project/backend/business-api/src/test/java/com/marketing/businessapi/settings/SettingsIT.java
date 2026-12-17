@@ -2,7 +2,6 @@ package com.marketing.businessapi.settings;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.auth.AdministratorAccess;
-import com.marketing.businessapi.knowledge.KnowledgeAccess;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,8 +26,7 @@ class SettingsIT {
             String id=UUID.randomUUID().toString(),root=UUID.randomUUID().toString();
             var admins=new AdministratorAccess(root);
             ReflectionTestUtils.setField(admins,"db",db);
-            var knowledge=new KnowledgeAccess("","",admins);
-            var admin=new AdminSettings(db,admins,knowledge,"http://127.0.0.1:1","");
+            var admin=new AdminSettings(db,admins,"http://127.0.0.1:1","");
             var api=new SettingsController(db,admins,json);
             var encoder=new BCryptPasswordEncoder();
             String password="Aa1!"+UUID.randomUUID();
@@ -48,7 +46,7 @@ class SettingsIT {
             } catch(Exception e){throw new AssertionError(e);}
             assertThrows(ResponseStatusException.class,()->admin.users(id));
             assertThrows(ResponseStatusException.class,()->admin.services(id));
-            assertThrows(ResponseStatusException.class,()->admin.update(root,root,new AdminSettings.Rights(false,false,false,false)));
+            assertThrows(ResponseStatusException.class,()->admin.update(root,root,new AdminSettings.Rights(false,false)));
             assertTrue(admin.users(root).size()>=2);
             assertEquals(false,admin.services(root).get("healthy"));
             api.storage();
@@ -57,12 +55,10 @@ class SettingsIT {
             assertThrows(ResponseStatusException.class,()->api.password(id,hash,changed));
             assertEquals(1,api.sessions(id,hash).stream().filter(s->"当前会话".equals(s.get("state"))).count());
             assertEquals(0,api.revoke(id,hash));
-            admin.update(root,id,new AdminSettings.Rights(true,false,true,false));
-            assertTrue(knowledge.viewer(id).canReview());
-            assertFalse(knowledge.viewer(id).canPublish());
-            admin.update(root,id,new AdminSettings.Rights(true,true,false,false));
+            admin.update(root,id,new AdminSettings.Rights(true,false));
+            admin.update(root,id,new AdminSettings.Rights(true,true));
             assertTrue(admins.includes(id));
-            admin.update(root,id,new AdminSettings.Rights(false,false,false,false));
+            admin.update(root,id,new AdminSettings.Rights(false,false));
             assertFalse(admins.includes(id));
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM auth_sessions WHERE user_id=? AND revoked_at IS NULL",Integer.class,id));
         });

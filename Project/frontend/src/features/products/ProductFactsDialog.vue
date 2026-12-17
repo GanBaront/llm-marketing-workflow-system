@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { can } from '../../shared/workspace'
 // 组件职责：商品事实弹窗，展示某商品的事实清单（用户录入/图片观察/AI 推测三类来源），只有已确认的用户事实会传入文案生成。
 // 主要交互：添加新事实（含来源类型与来源说明）、用开关确认或撤销确认用户录入的事实。
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, vLoading } from 'element-plus'
 import { catalogApi, type FactSource, type ProductFact } from '../../shared/api/catalog'
 
 const props = defineProps<{ modelValue: boolean; productId: string; productName: string }>()
@@ -48,7 +49,9 @@ async function toggleFact(fact: ProductFact, confirmed: string | number | boolea
   } catch { ElMessage.error('事实状态更新失败') }
 }
 
-watch(() => [props.modelValue, props.productId] as const, ([isOpen]) => { if (isOpen) void load() })
+watch(() => [props.modelValue, props.productId] as const, ([isOpen]) => {
+  if (isOpen) void load()
+}, { immediate: true })
 </script>
 
 <template>
@@ -58,10 +61,12 @@ watch(() => [props.modelValue, props.productId] as const, ([isOpen]) => { if (is
       <div v-if="!loading && facts.length === 0" class="empty">还没有商品事实，添加商品资料可提升生成内容的事实依据。</div>
       <article v-for="fact in facts" :key="fact.id" class="fact-row">
         <div class="fact-main"><div class="fact-title"><strong>{{ fact.name }}</strong><el-tag size="small" :type="fact.sourceType === 'USER_CONFIRMED' ? 'info' : 'warning'" effect="plain">{{ sourceLabels[fact.sourceType] }}</el-tag></div><p>{{ fact.value }}</p><small v-if="fact.sourceNote">来源说明：{{ fact.sourceNote }}</small></div>
-        <el-switch v-if="fact.sourceType === 'USER_CONFIRMED'" :model-value="fact.confirmed" active-text="已确认" inactive-text="未确认" inline-prompt @change="toggleFact(fact, $event)" />
+        <el-tag v-if="fact.sourceType === 'USER_CONFIRMED' && !can('catalog.write')" :type="fact.confirmed ? 'success' : 'info'">{{ fact.confirmed ? '已确认' : '未确认' }}</el-tag>
+        <el-switch v-else-if="fact.sourceType === 'USER_CONFIRMED'" :model-value="fact.confirmed" active-text="已确认" inactive-text="未确认" inline-prompt @change="toggleFact(fact, $event)" />
         <el-tag v-else type="warning" effect="light">不可作为生成事实</el-tag>
       </article>
     </div>
+    <template v-if="can('catalog.write')">
     <el-divider />
     <h3 class="form-title">添加商品资料</h3>
     <div class="fact-form">
@@ -70,7 +75,8 @@ watch(() => [props.modelValue, props.productId] as const, ([isOpen]) => { if (is
       <el-input v-model="value" maxlength="2000" type="textarea" :rows="2" placeholder="填写事实内容；不要录入未经核实的功效、成分等信息" />
       <el-input v-model="sourceNote" maxlength="500" placeholder="来源说明（选填，如产品包装、品牌资料）" />
     </div>
-    <template #footer><el-button @click="visible = false">关闭</el-button><el-button type="primary" :loading="saving" @click="add">添加资料</el-button></template>
+    </template>
+    <template #footer><el-button @click="visible = false">关闭</el-button><el-button v-if="can('catalog.write')" type="primary" :loading="saving" @click="add">添加资料</el-button></template>
   </el-dialog>
 </template>
 

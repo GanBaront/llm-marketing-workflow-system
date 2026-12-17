@@ -41,7 +41,7 @@ public class CatalogService {
     public BrandSummary updateBrand(String id, BrandRequest request) {
         String status = statusOrDefault(request.status());
         if (!repository.brandExists(id)) throw notFound("品牌不存在");
-        repository.updateBrand(id, request, status);
+        if (!repository.updateBrand(id, request, status)) throw notFound("品牌不可编辑");
         return repository.findBrand(id);
     }
 
@@ -70,7 +70,7 @@ public class CatalogService {
         if (!repository.productExists(id)) throw notFound("商品不存在");
         images.lockNewImage(request.imageUrl());
         if (request.removeImageAssetId() != null) images.checkOriginal(id, request.removeImageAssetId(), request.imageUrl());
-        repository.updateProduct(id, request, statusOrDefault(request.status()), demo);
+        if (!repository.updateProduct(id, request, statusOrDefault(request.status()), demo)) throw notFound("商品不可编辑");
         if (request.removeImageAssetId() != null) images.removeUnused(request.removeImageAssetId());
         return repository.findProduct(id);
     }
@@ -96,7 +96,7 @@ public class CatalogService {
         if (!"USER_CONFIRMED".equals(sourceType)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅用户录入的商品事实可以确认");
         }
-        repository.updateFactConfirmation(factId, request.confirmed());
+        if (!repository.updateFactConfirmation(factId, request.confirmed())) throw notFound("商品事实不可编辑");
         return repository.findFact(factId);
     }
 

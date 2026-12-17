@@ -4,7 +4,10 @@
  */
 package com.marketing.businessapi.materials;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import org.springframework.beans.factory.annotation.Value;
+import com.marketing.businessapi.workspace.Resources;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,31 +29,78 @@ public class MaterialsController {
     public MaterialsController(JdbcTemplate jdbc, @Value("${app.storage-dir:./storage}") String dir) {
         this.jdbc=jdbc; this.root=Path.of(dir).toAbsolutePath().normalize().resolve("materials");
     }
-    public record Asset(String assetId,String name,String mediaType,String mimeType,String fileUrl,long fileSize,String tags,String productId,String campaignId,String status,String createdAt) {}
+    public record Asset(String assetId,String name,String mediaType,String mimeType,String fileUrl,long fileSize,
+                        String tags,String productId,String campaignId,String status,String createdAt,boolean editable,boolean published) {}
     public record Page(List<Asset> items,int page,int pageSize,long total) {}
     public record Update(String name,String tags,String productId,String campaignId,String status) {}
-    @GetMapping public Page list(@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="ALL") String status,@RequestParam(defaultValue="") String productId,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int pageSize) {
+
+    private static final String SELECT = """
+            SELECT a.*,DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i') AS created,
+                   r.published_at IS NOT NULL AS published,COALESCE(r.status='APPROVED',FALSE) AS approved
+            FROM marketing_assets a LEFT JOIN image_reviews r USING(asset_id)
+            """;
+
+    private Asset asset(java.sql.ResultSet row,int index) throws java.sql.SQLException {
+        String id=row.getString("asset_id");
+        boolean published=row.getBoolean("published");
+        boolean editable=Workspace.can("material.write") && !published && !row.getBoolean("approved")
+                && Resources.editable(row.getString("creator_id"))
+                && (Workspace.limit()==null || Workspace.limit().equals(row.getString("space_department")));
+        return new Asset(id,row.getString("name"),row.getString("media_type"),row.getString("mime_type"),
+                "/api/v1/materials/"+id+"/file",row.getLong("file_size"),row.getString("tags"),
+                row.getString("product_id"),row.getString("campaign_id"),row.getString("status"),
+                row.getString("created"),editable,published);
+    }
+
+    @GetMapping
+    public Page list(@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="ALL") String status,
+                     @RequestParam(defaultValue="") String productId,@RequestParam(defaultValue="1") int page,
+                     @RequestParam(defaultValue="20") int pageSize) {
         if(page<1||pageSize<1||pageSize>100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"分页参数无效");
-        String filter=" WHERE a.status IN ('ACTIVE','INACTIVE') AND (?='' OR a.name LIKE CONCAT('%',?,'%')) AND (?='ALL' OR a.status=?) AND (?='' OR a.product_id=?)";
-        Long total=jdbc.queryForObject("SELECT COUNT(*) FROM marketing_assets a"+filter,Long.class,keyword,keyword,status,status,productId,productId);
-        var items=jdbc.query("SELECT asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') created_at FROM marketing_assets a"+filter+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->new Asset(rs.getString("asset_id"),rs.getString("name"),rs.getString("media_type"),rs.getString("mime_type"),"/api/v1/materials/"+rs.getString("asset_id")+"/file",rs.getLong("file_size"),rs.getString("tags"),rs.getString("product_id"),rs.getString("campaign_id"),rs.getString("status"),rs.getString("created_at")),keyword,keyword,status,status,productId,productId,pageSize,(page-1)*pageSize);
+        String filter="""
+                WHERE a.space_id=? AND a.status IN ('ACTIVE','INACTIVE')
+                  AND (?='' OR a.name LIKE CONCAT('%',?,'%')) AND (?='ALL' OR a.status=?)
+                  AND (?='' OR a.product_id=?)
+                """;
+        Long total=jdbc.queryForObject("SELECT COUNT(*) FROM marketing_assets a "+filter,Long.class,
+                Workspace.key(),keyword,keyword,status,status,productId,productId);
+        var items=jdbc.query(SELECT+filter+" ORDER BY a.created_at DESC,a.asset_id LIMIT ? OFFSET ?",this::asset,
+                Workspace.key(),keyword,keyword,status,status,productId,productId,pageSize,(long)(page-1)*pageSize);
         return new Page(items,page,pageSize,total==null?0:total);
     }
+
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public Asset upload(@RequestParam MultipartFile file,@RequestParam String name,@RequestParam(defaultValue="[]") String tags,@RequestParam(required=false) String productId,@RequestParam(required=false) String campaignId,@RequestParam(defaultValue="false") boolean workflowInput) {
         if(file.isEmpty()||file.getSize()>10*1024*1024) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文件不能为空且不能超过 10 MB");
         if(name==null||name.isBlank()||name.length()>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"素材名称不能为空且不能超过 200 字");
         String mime=file.getContentType(); if(!ALLOWED.contains(mime)||!validImageSignature(file,mime)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文件内容与支持的图片格式不匹配");
         validateTags(tags);
+        Resources.references(jdbc,productId,campaignId);
+        if (workflowInput) Workspace.require(Workspace.can("workflow.write"));
         String id="ast_"+UUID.randomUUID().toString().replace("-","").substring(0,16); String ext=switch(mime){case "image/jpeg"->"jpg";case "image/png"->"png";case "image/webp"->"webp";default->"gif";};
         try { Files.createDirectories(root); Path target=root.resolve(id+"."+ext).normalize(); if(!target.startsWith(root)) throw new SecurityException(); file.transferTo(target); }
         catch(Exception e){ throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"素材文件保存失败"); }
-        try { jdbc.update("INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status) VALUES(?,?,?,?,?,?,?,?,?,?)",id,name.trim(),"IMAGE",mime,id+"."+ext,file.getSize(),tags,productId,campaignId,workflowInput?"WORKFLOW_INPUT":"ACTIVE"); }
-        catch(RuntimeException e) { try { Files.deleteIfExists(root.resolve(id+"."+ext)); } catch(Exception ignored) { } throw e; }
-        return jdbc.queryForObject("SELECT asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,campaign_id,status,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') created_at FROM marketing_assets WHERE asset_id=?",(rs,n)->new Asset(id,rs.getString("name"),"IMAGE",mime,"/api/v1/materials/"+id+"/file",file.getSize(),tags,productId,campaignId,rs.getString("status"),rs.getString("created_at")),id);
+        try {
+            jdbc.update("""
+                    INSERT INTO marketing_assets(space_id,space_department,creator_id,asset_id,name,media_type,
+                            mime_type,file_path,file_size,tags,product_id,campaign_id,status)
+                    VALUES(?,?,?,?,?,'IMAGE',?,?,?,?,?,?,?)
+                    """,Workspace.key(),Workspace.department(),Workspace.user(),id,name.trim(),mime,id+"."+ext,
+                    file.getSize(),tags,productId,campaignId,workflowInput?"WORKFLOW_INPUT":"ACTIVE");
+        } catch(RuntimeException e) {
+            try { Files.deleteIfExists(root.resolve(id+"."+ext)); } catch(Exception cleanup) { e.addSuppressed(cleanup); }
+            throw e;
+        }
+        return jdbc.queryForObject(SELECT+" WHERE a.asset_id=? AND a.space_id=?",this::asset,id,Workspace.key());
     }
+
     @GetMapping("/{id}/file") public ResponseEntity<byte[]> file(@PathVariable String id) {
-        var paths = jdbc.queryForList("SELECT IF(status='DELETED',NULL,file_path) FROM marketing_assets WHERE asset_id=?", String.class, id);
+        var paths = jdbc.queryForList("""
+                SELECT IF(status='DELETED',NULL,file_path) FROM marketing_assets
+                WHERE asset_id=? AND space_id=? AND (status NOT IN ('WORKFLOW_INPUT','WORKFLOW_PREVIEW')
+                    OR creator_id=? OR (? AND (? IS NULL OR space_department=?)))
+                """,String.class,id,Workspace.key(),Workspace.user(),Workspace.can("workflow.read") && !Workspace.ownTasksOnly(),
+                Workspace.limit(),Workspace.limit());
         if (paths.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
         String path = paths.getFirst();
         if (path == null) throw new ResponseStatusException(HttpStatus.GONE,"素材已删除");
@@ -67,7 +117,12 @@ public class MaterialsController {
     @PutMapping("/{id}") public void update(@PathVariable String id,@RequestBody Update update) {
         if(update.name()==null||update.name().isBlank()||!List.of("ACTIVE","INACTIVE").contains(update.status())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"素材名称或状态无效");
         validateTags(update.tags());
-        int n=jdbc.update("UPDATE marketing_assets SET name=?,tags=?,product_id=?,campaign_id=?,status=? WHERE asset_id=? AND status<>'DELETED'",update.name().trim(),update.tags(),update.productId(),update.campaignId(),update.status(),id);
+        Resources.references(jdbc,update.productId(),update.campaignId());
+        int n=jdbc.update("""
+                UPDATE marketing_assets SET name=?,tags=?,product_id=?,campaign_id=?,status=?
+                WHERE asset_id=? AND space_id=? AND status IN ('ACTIVE','INACTIVE')
+                  AND NOT EXISTS (SELECT 1 FROM image_reviews WHERE asset_id=? AND (status='APPROVED' OR published_at IS NOT NULL))
+                """, update.name().trim(),update.tags(),update.productId(),update.campaignId(),update.status(),id,Workspace.key(),id);
         if(n==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"素材不存在");
     }
     @org.springframework.transaction.annotation.Transactional

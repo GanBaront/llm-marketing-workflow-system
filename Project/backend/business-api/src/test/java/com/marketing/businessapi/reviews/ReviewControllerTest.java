@@ -1,77 +1,48 @@
-/*
- * 测试目标：验证 ReviewController 审核列表与审核决策接口的行为。
- * 覆盖点：待审核列表分页查询与 APPROVED 过滤条件；非法决策状态被拒绝；决策记录写入操作人用户 ID。
- */
 package com.marketing.businessapi.reviews;
 
-import com.marketing.businessapi.common.ApiExceptionHandler;
+import com.marketing.businessapi.workspace.Workspace;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.*;
 
-@WebMvcTest(value = ReviewController.class, properties = "app.auth.session-enabled=false")
-@Import(ApiExceptionHandler.class)
 class ReviewControllerTest {
-    @Autowired MockMvc mvc;
-    @MockitoBean JdbcTemplate jdbc;
+    private final JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    private final ReviewController reviews=new ReviewController(jdbc);
 
-    @Test void listsPendingCandidateReviews() throws Exception {
-        when(jdbc.queryForObject(anyString(), eq(Long.class), eq(""), eq(""))).thenReturn(1L);
-        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), eq(""), eq(""), anyInt(), anyInt()))
-                .thenReturn(java.util.List.of(new ReviewController.ReviewItem("can_1","gen_1","Tea","Title","Body","[]","PENDING",null,java.time.LocalDateTime.now(),null,null)));
-        mvc.perform(get("/api/v1/reviews"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].status").value("PENDING"));
-    }
+    @BeforeEach void setup() { Workspace.bind(Workspace.team("a","team","me",null,Set.of("REVIEWER"),false)); }
+    @AfterEach void cleanup() { Workspace.clear(); }
 
-    @Test void notificationLinkScopesBothQueriesToTask() throws Exception {
-        mvc.perform(get("/api/v1/reviews").param("taskId","gen_1").param("status","ALL"))
-                .andExpect(status().isOk());
-        verify(jdbc).queryForObject(contains("t.task_id=?"),eq(Long.class),eq("gen_1"),eq("gen_1"));
-        verify(jdbc).query(contains("t.task_id=?"),any(org.springframework.jdbc.core.RowMapper.class),
-                eq("gen_1"),eq("gen_1"),eq(20),eq(0));
-    }
-
-    @Test void rejectsUnknownDecisionStatus() throws Exception {
-        mvc.perform(put("/api/v1/reviews/can_1").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"PENDING\"}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test void recordsTheSessionUserForEachDecision() throws Exception {
-        for (String suffix : java.util.List.of("a", "b")) {
-            String userId = "usr_" + suffix;
-            String candidateId = "can_" + suffix;
-            when(jdbc.update(anyString(), eq(candidateId), eq("APPROVED"), eq(userId),
-                    eq("已核对"), eq(candidateId))).thenReturn(1);
-            mvc.perform(put("/api/v1/reviews/{id}", candidateId)
-                            .requestAttr("authenticatedUserId", userId)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"status\":\"APPROVED\",\"comment\":\"已核对\"}"))
-                    .andExpect(status().isOk());
-            verify(jdbc).update(anyString(), eq(candidateId), eq("APPROVED"), eq(userId),
-                    eq("已核对"), eq(candidateId));
+    @Test void scopesListAndCountToTheSameTaskAndSpace() {
+        for (String status:List.of("PENDING","ALL","APPROVED")) {
+            reviews.list(status,1,20,"gen");
+            verify(jdbc).queryForObject(contains("t.task_id=?"),eq(Long.class),eq("o:a"),isNull(),isNull(),
+                eq("gen"),eq("gen"),eq(status),eq(status));
+            verify(jdbc).query(contains("t.task_id=?"),any(RowMapper.class),eq("o:a"),isNull(),isNull(),
+                eq("gen"),eq("gen"),eq(status),eq(status),eq(20),eq(0L));
         }
     }
 
-    @Test void approvedFilterUsesApprovedStatusForRowsAndCount() throws Exception {
-        when(jdbc.queryForObject(anyString(), eq(Long.class), eq(""), eq(""))).thenReturn(0L);
-        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), eq(""), eq(""), anyInt(), anyInt()))
-                .thenReturn(java.util.List.of());
-        mvc.perform(get("/api/v1/reviews").param("status", "APPROVED"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
-        verify(jdbc).queryForObject(org.mockito.ArgumentMatchers.contains("COALESCE(r.status,'PENDING')='APPROVED'"), eq(Long.class), eq(""), eq(""));
-        verify(jdbc).query(org.mockito.ArgumentMatchers.contains("COALESCE(r.status,'PENDING')='APPROVED'"),
-                any(org.springframework.jdbc.core.RowMapper.class), eq(""), eq(""), anyInt(), anyInt());
+    @Test void rejectsUnknownDecisionStatus() {
+        var ex=assertThrows(ResponseStatusException.class,()->reviews.decide("x",new ReviewController.ReviewDecision("PENDING","")));
+        assertEquals(400,ex.getStatusCode().value());
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test void recordsSessionUserAndRejectsSelfReview() {
+        when(jdbc.queryForList(anyString(),eq(String.class),eq("x"),eq("o:a"),isNull(),isNull()))
+            .thenReturn(List.of("me")).thenReturn(List.of("other"));
+        var decision=new ReviewController.ReviewDecision("APPROVED","已核对");
+        assertEquals(403,assertThrows(ResponseStatusException.class,()->reviews.decide("x",decision)).getStatusCode().value());
+        reviews.decide("x",decision);
+        verify(jdbc).update(contains("INSERT INTO candidate_reviews"),eq("x"),eq("APPROVED"),eq("me"),eq("已核对"));
     }
 }

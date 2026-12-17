@@ -27,7 +27,7 @@ public final class KnowledgeModels {
     public record Version(int version, int revision, String title, String channel, String body, Status status,
                           String authorId, String author, String reviewer, String reviewNote, String publisher,
                           String retiredBy, LocalDateTime submittedAt, LocalDateTime reviewedAt,
-                          LocalDateTime publishedAt, LocalDateTime retiredAt, LocalDateTime updatedAt) {}
+                          LocalDateTime publishedAt, LocalDateTime retiredAt, LocalDateTime updatedAt,boolean contributed) {}
     public record Detail(Summary article, List<Version> versions, Viewer viewer) {}
     public record Page(List<Summary> items, int page, int pageSize, long total, Viewer viewer, List<String> categories) {}
 }

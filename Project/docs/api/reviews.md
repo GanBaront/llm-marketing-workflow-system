@@ -1,6 +1,6 @@
 # 内容审核接口
 
-所有接口位于 `/api/v1/reviews`。仅展示生成成功任务中的候选文案；未产生审核记录的候选默认为 `PENDING`。
+所有接口位于 `/api/v1/reviews`。团队请求通过 `X-Workspace-Id` 指定组织。审核队列包含生成成功的候选文案和已启用的图片素材，未产生审核记录的内容默认为 `PENDING`。个人空间免审，可直接登记发布。
 
 ## 候选列表
 
@@ -16,6 +16,10 @@
 {"status":"APPROVED","comment":"文案内容已核对"}
 ```
 
-`status` 接受 `APPROVED` 和 `REJECTED`。业务服务从登录会话读取用户 ID 并保存，查询时关联对应账号。历史记录按原来填写的值展示。再次审核会更新当前决定、操作者及时间。审核接口沿用团队共享工作区的访问范围。
+`status` 接受 `APPROVED` 和 `REJECTED`。服务端按当前组织、角色和部门范围校验权限，并从会话获取审核人。不得审核本人创作的内容。登记发布前可再次审核，登记后不能改审。仅有发布权限的成员只能查询 `APPROVED` 列表。
 
-部署前须执行 `database/migrations/2026-11-09-candidate-reviews.sql`。
+图片审核使用 `GET /api/v1/reviews/images` 和 `PUT /api/v1/reviews/images/{id}`，筛选条件和审核决定与文案一致。
+
+## 登记发布
+
+文案使用 `POST /api/v1/reviews/{id}/publish`，图片使用 `POST /api/v1/reviews/images/{id}/publish`。团队内容须先通过审核。系统记录发布人和时间，不向外部渠道发送内容。数据库升级步骤见[个人空间与组织协作](../architecture/workspaces.md)。

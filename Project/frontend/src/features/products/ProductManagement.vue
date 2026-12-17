@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { can } from '../../shared/workspace'
 import { useRoute as useNoticeRoute } from 'vue-router'
 import { watch as watchNotice } from 'vue'
 // 组件职责：商品管理页，以表格分页展示商品档案，支持按名称、品牌、状态筛选，并通过弹窗新建/编辑商品（名称、品牌、分类、主图、状态、演示标记）。
 // 主要交互：筛选与分页查询、打开商品编辑弹窗、点击"已确认事实"列打开 ProductFactsDialog 管理商品事实。
 import { computed, onMounted, reactive, ref, watchEffect } from 'vue'
 import { isAxiosError } from 'axios'
-import { ElImageViewer, ElMessage } from 'element-plus'
+import { ElImageViewer, ElMessage, vLoading } from 'element-plus'
 import { materialsApi } from '../../shared/api/materials'
 import ProductFactsDialog from './ProductFactsDialog.vue'
 import { catalogApi, type Brand, type Product, type ProductInput } from '../../shared/api/catalog'
@@ -29,7 +30,7 @@ const form = reactive<ProductInput>(emptyForm())
 const pendingImage = ref<File | null>(null)
 const originalImage = ref('')
 const removeImageAssetId = ref<string>()
-const savedAsset = computed(() => /^\/api\/v1\/materials\/(ast_[a-f0-9]{16})\/file$/.exec(originalImage.value)?.[1])
+const savedAsset = computed(() => /^\/api\/v1\/materials\/(ast_[a-f0-9]{16})\/file(?:\?workspaceId=[\w-]+)?$/.exec(originalImage.value)?.[1])
 
 function markImageForRemoval() {
   removeImageAssetId.value = savedAsset.value
@@ -127,8 +128,8 @@ watchNotice(()=>noticeRoute.query.facts,id=>{
 <template>
   <div class="catalog-page">
     <header class="page-heading">
-      <div><span class="eyebrow">商品资料库</span><h1>商品管理</h1><p>维护商品档案和可追溯事实；已确认资料会用于文案生成。</p></div>
-      <div class="heading-actions"><router-link to="/brands">品牌管理</router-link><el-button type="primary" @click="openCreate">新建商品</el-button></div>
+      <div><span class="eyebrow">商品资料库</span><h1>商品管理</h1><p>查看商品档案和可追溯事实，已确认资料会用于文案生成。</p></div>
+      <div class="heading-actions"><router-link to="/brands">品牌管理</router-link><el-button v-if="can('catalog.write')" type="primary" @click="openCreate">新建商品</el-button></div>
     </header>
 
     <section class="filter-bar">
@@ -139,18 +140,18 @@ watchNotice(()=>noticeRoute.query.facts,id=>{
     </section>
 
     <section class="table-card" v-loading="loading">
-      <el-table :data="items" row-key="id" empty-text="暂无商品资料，可以创建第一个商品。">
+      <el-table :data="items" row-key="id" empty-text="暂无商品资料。">
         <el-table-column label="商品" min-width="220"><template #default="scope"><div class="product-name"><strong>{{ scope.row.name }}</strong><el-tag v-if="scope.row.demo" size="small" type="warning" effect="plain">演示</el-tag></div><small>{{ scope.row.id }}</small></template></el-table-column>
         <el-table-column prop="brandName" label="品牌" min-width="150" />
         <el-table-column prop="category" label="分类" min-width="120" />
-        <el-table-column label="已确认事实" width="125"><template #default="scope"><el-button link type="primary" @click="openFacts(scope.row)">{{ scope.row.confirmedFactCount }} 条 · 管理</el-button></template></el-table-column>
+        <el-table-column label="已确认事实" width="125"><template #default="scope"><el-button link type="primary" @click="openFacts(scope.row)">{{ scope.row.confirmedFactCount }} 条 · {{ can('catalog.write') ? '管理' : '查看' }}</el-button></template></el-table-column>
         <el-table-column prop="status" label="状态" width="95"><template #default="scope"><el-tag :type="scope.row.status === 'ACTIVE' ? 'success' : 'info'" effect="light">{{ scope.row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template></el-table-column>
-        <el-table-column label="操作" width="90" fixed="right"><template #default="scope"><el-button link type="primary" @click="openEdit(scope.row)">编辑</el-button></template></el-table-column>
+        <el-table-column v-if="can('catalog.write')" label="操作" width="90" fixed="right"><template #default="scope"><el-button link type="primary" @click="openEdit(scope.row)">编辑</el-button></template></el-table-column>
       </el-table>
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="prev, pager, next" @current-change="load" /></div>
     </section>
 
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑商品' : '新建商品'" width="620px" :show-close="!saving" :close-on-click-modal="!saving" :close-on-press-escape="!saving && !viewerOpen" destroy-on-close>
+    <el-dialog v-if="can('catalog.write')" v-model="dialogVisible" :title="editingId ? '编辑商品' : '新建商品'" width="620px" :show-close="!saving" :close-on-click-modal="!saving" :close-on-press-escape="!saving && !viewerOpen" destroy-on-close>
       <el-form label-position="top" class="product-form" :disabled="saving">
         <el-form-item label="商品名称" required><el-input v-model="form.name" maxlength="200" show-word-limit placeholder="填写商品名称" /></el-form-item>
         <div class="form-grid"><el-form-item label="关联品牌"><el-select v-model="form.brandId" clearable placeholder="选择品牌"><el-option v-for="brand in brands.filter(item => item.status === 'ACTIVE')" :key="brand.id" :label="brand.name" :value="brand.id" /></el-select></el-form-item><el-form-item label="商品分类"><el-input v-model="form.category" maxlength="120" placeholder="例如：饮品" /></el-form-item></div>
@@ -161,7 +162,7 @@ watchNotice(()=>noticeRoute.query.facts,id=>{
             <img :src="previewUrl" alt="商品主图" />
           </button>
           <ElImageViewer v-if="viewerOpen && previewUrl" :url-list="[previewUrl]" teleported hide-on-click-modal @close="viewerOpen = false" />
-          <div class="image-actions">
+          <div v-if="can('material.write')" class="image-actions">
             <input ref="fileInput" hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif" @change="chooseImage" />
             <el-button @click="fileInput?.click()">{{ pendingImage ? '重新选择' : '选择本地图片' }}</el-button>
             <el-button v-if="pendingImage" link @click="pendingImage = null">取消选择</el-button>
@@ -175,7 +176,7 @@ watchNotice(()=>noticeRoute.query.facts,id=>{
       <template #footer><el-button :disabled="saving" @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存商品</el-button></template>
     </el-dialog>
 
-    <ProductFactsDialog v-if="factsProduct" v-model="factsVisible" :product-id="factsProduct.id" :product-name="factsProduct.name" />
+    <ProductFactsDialog v-if="factsProduct" :key="factsProduct.id" v-model="factsVisible" :product-id="factsProduct.id" :product-name="factsProduct.name" />
   </div>
 </template>
 

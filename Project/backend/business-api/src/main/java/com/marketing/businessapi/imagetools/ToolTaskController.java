@@ -55,6 +55,7 @@ public class ToolTaskController {
             return selected;
         }
         String id = projects.get(owner, project.toString()).board().path("productId").asText("");
+        if (!id.isBlank() && !products.existsActive(id)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "商品不可用");
         return id.isBlank() ? null : id;
     }
 

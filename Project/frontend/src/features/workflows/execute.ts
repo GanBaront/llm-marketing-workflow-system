@@ -1,4 +1,5 @@
 import { COPY_REQUIREMENTS_LIMIT, generationApi, type GenerationTask } from '../../shared/api/generation'
+import { canonicalFileUrl, canonicalJson } from '../../shared/api/materialUrls'
 import { materialsApi } from '../../shared/api/materials'
 import { submitPhoto, submitReplicas } from '../../shared/api/toolTasks'
 import { categoryLabel, knowledgeApi, type Category } from '../../shared/api/knowledge'
@@ -21,8 +22,10 @@ export function context(board: Board, node: Step) {
     // 图片结果中的文字是工具名称、尺寸和模型信息，不能作为文案要求。
     .filter(n => node.kind !== 'copy' || ['category', 'text', 'copy'].includes(n.kind))
     .flatMap(n => output(n).map(r => r.text)), node.text].filter(Boolean))].join('\n')
-  return {images, prompt, signature: JSON.stringify(node.kind === 'remix' && node.image?.url
-    ? [board.productId, images, prompt, node.image.url] : [board.productId, images, prompt])}
+  // 签名只依赖素材本身，切换空间时追加的取图参数不参与比较。
+  const signature = canonicalJson(node.kind === 'remix' && node.image?.url
+    ? [board.productId, images, prompt, canonicalFileUrl(node.image.url)] : [board.productId, images, prompt])
+  return { images, prompt, signature }
 }
 
 export async function guidance(category: string) {

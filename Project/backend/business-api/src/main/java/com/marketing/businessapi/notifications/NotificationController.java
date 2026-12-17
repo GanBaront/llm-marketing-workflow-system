@@ -28,8 +28,7 @@ public class NotificationController {
     @PutMapping("/read")
     void read(@RequestAttribute("authenticatedUserId") String user, @RequestParam long id,
               @RequestParam(defaultValue="false") boolean all) {
-        inbox.db.update("UPDATE app_notifications SET read_at=NOW(3) WHERE owner_id=? AND read_at IS NULL AND id"
-                +(all?"<=?":"=?"),user,id);
+        inbox.read(user,id,all);
     }
 
     record Preference(@NotBlank @Pattern(regexp="[A-Z_]{1,24}") String kind, boolean muted) {}

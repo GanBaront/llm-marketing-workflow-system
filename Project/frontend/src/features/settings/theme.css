@@ -9,7 +9,7 @@ html.still *,html.still *::before,html.still *::after{transition:none!important;
 .rail.light :is(.row,.workspace,.fold):hover,.rail.light .parent{color:var(--accent);background-color:#6558f510}
 .rail.light [data-current=true],.rail.light [data-current=true]:hover{color:#fff}
 .rail.light footer,.rail.light .sublist:before{border-color:#e2e6ef}
-.rail.light .popup,.rail.light .lifted{background:#fff;border-color:#e2e6ef}
+.rail.light .popup{background:#fff;border-color:#e2e6ef}
 .rail.light .popup strong{color:#52617c}
 html.dark :is(.main-column,.main-content,.app-shell){background:var(--back);color:var(--ink)}
 html.dark .main-column :is(.studio-home .tool,.topbar,.table-card,.card,.panel,.toolbar,.filter-bar,.review-card,.project-card,.workbench-panel,.tool-card,.form-panel,.preview-panel,.library-panel,.stat-card,.dashboard-card,.project-list article,.el-card){background:var(--paper);color:var(--ink);border-color:var(--hair)}

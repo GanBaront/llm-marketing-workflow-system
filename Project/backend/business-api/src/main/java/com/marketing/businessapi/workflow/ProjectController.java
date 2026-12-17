@@ -1,6 +1,8 @@
 package com.marketing.businessapi.workflow;
 
-import com.marketing.businessapi.auth.AdministratorAccess;
+import com.marketing.businessapi.workspace.Workspace;
+
+import com.marketing.businessapi.workspace.Resources;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
@@ -19,23 +21,21 @@ public class ProjectController {
     private final JdbcTemplate db;
     private final ObjectMapper json;
 
-    private final AdministratorAccess administrators;
-
-    public ProjectController(JdbcTemplate db, ObjectMapper json, AdministratorAccess administrators) {
-        this.administrators = administrators;
+    public ProjectController(JdbcTemplate db, ObjectMapper json) {
         this.db = db;
         this.json = json;
     }
 
     public record Name(@NotBlank @Size(max=120) String name) {}
     public record Edit(@PositiveOrZero long revision, @NotNull JsonNode board) {}
-    public record Summary(String id, String name, String updatedAt) {}
-    public record Project(String id, String name, long revision, JsonNode board) {}
+    public record Summary(String id, String name, String updatedAt,boolean editable) {}
+    public record Project(String id, String name, long revision, JsonNode board,boolean editable) {}
 
     @GetMapping
     public List<Summary> list(@RequestAttribute("authenticatedUserId") String owner) {
-        return db.query("SELECT id,name,updated_at FROM creative_projects WHERE (owner_id=? OR ?) ORDER BY updated_at DESC,id",
-                (rs,i) -> new Summary(rs.getString(1),rs.getString(2),rs.getString(3)),owner,administrators.includes(owner));
+        return db.query("SELECT id,name,updated_at,owner_id FROM creative_projects WHERE space_id=? AND (? IS NULL OR space_department=?) AND (owner_id=? OR ?) ORDER BY updated_at DESC,id",
+                (rs,i) -> new Summary(rs.getString(1),rs.getString(2),rs.getString(3),editable(rs.getString(4))),
+                Workspace.key(),Workspace.limit(),Workspace.limit(),owner, !Workspace.ownTasksOnly());
     }
 
     @PostMapping
@@ -44,17 +44,21 @@ public class ProjectController {
         var id = UUID.randomUUID().toString();
         var board = json.createObjectNode().put("productId", "");
         board.putArray("nodes");
-        db.update("INSERT INTO creative_projects(id,owner_id,name,board) VALUES(?,?,?,?)",
-                id,owner,input.name().strip(),board.toString());
-        return new Project(id,input.name().strip(),0,board);
+        db.update("INSERT INTO creative_projects(space_id,space_department,id,owner_id,name,board) VALUES(?,?,?,?,?,?)",
+                Workspace.key(),Workspace.department(),id,owner,input.name().strip(),board.toString());
+        return new Project(id,input.name().strip(),0,board,true);
     }
 
     @GetMapping("/{id}")
     public Project get(@RequestAttribute("authenticatedUserId") String owner, @PathVariable String id) {
-        return db.query("SELECT name,revision,board FROM creative_projects WHERE id=? AND (owner_id=? OR ?)", (rs,i) -> {
-            try { return new Project(id,rs.getString(1),rs.getLong(2),json.readTree(rs.getString(3))); }
+        return db.query("SELECT name,revision,board,owner_id FROM creative_projects WHERE id=? AND space_id=? AND (? IS NULL OR space_department=?) AND (owner_id=? OR ?)", (rs,i) -> {
+            try { return new Project(id,rs.getString(1),rs.getLong(2),json.readTree(rs.getString(3)),editable(rs.getString(4))); }
             catch(com.fasterxml.jackson.core.JsonProcessingException e) { throw new SQLException("项目读取失败",e); }
-        },id,owner,administrators.includes(owner)).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        },id,Workspace.key(),Workspace.limit(),Workspace.limit(),owner,!Workspace.ownTasksOnly()).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static boolean editable(String owner) {
+        return Workspace.can("workflow.write") && Resources.editable(owner);
     }
 
     public record SaveResult(@PositiveOrZero long revision) {}
@@ -62,7 +66,7 @@ public class ProjectController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@RequestAttribute("authenticatedUserId") String owner, @PathVariable String id) {
-        if (db.update("DELETE FROM creative_projects WHERE id=? AND (owner_id=? OR ?)", id, owner, administrators.includes(owner)) == 0)
+        if (db.update("DELETE FROM creative_projects WHERE id=? AND space_id=? AND (? IS NULL OR space_department=?) AND (owner_id=? OR ?)", id, Workspace.key(),Workspace.limit(),Workspace.limit(),owner,Workspace.manager()) == 0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "项目不存在");
     }
 
@@ -84,11 +88,11 @@ public class ProjectController {
                 if (taskId.startsWith(WorkflowPreview.prefix(UUID.fromString(id)))) {
                     db.update("""
                         UPDATE marketing_assets a SET a.status='ACTIVE'
-                        WHERE a.status='WORKFLOW_PREVIEW' AND (
+                        WHERE a.space_id=? AND a.status='WORKFLOW_PREVIEW' AND (
                             EXISTS (SELECT 1 FROM generation_image_outputs o WHERE o.task_id=? AND o.asset_id=a.asset_id)
                             OR EXISTS (SELECT 1 FROM generation_candidates c WHERE c.task_id=?
                                 AND c.image_url=CONCAT('/api/v1/materials/',a.asset_id,'/file')))
-                        """, taskId, taskId);
+                        """, Workspace.key(), taskId, taskId);
                 }
                 return project.revision() + 1;
             }
@@ -102,8 +106,10 @@ public class ProjectController {
                        @Valid @RequestBody Edit edit) {
         if (!edit.board().path("nodes").isArray() || !edit.board().path("productId").isTextual())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"项目画布格式无效");
-        int count = db.update("UPDATE creative_projects SET board=?,revision=revision+1 WHERE id=? AND (owner_id=? OR ?) AND revision=?",
-                edit.board().toString(),id,owner,administrators.includes(owner),edit.revision());
+        String product = edit.board().path("productId").asText();
+        if (!product.isBlank()) Resources.references(db,product,null);
+        int count = db.update("UPDATE creative_projects SET board=?,revision=revision+1 WHERE id=? AND space_id=? AND (? IS NULL OR space_department=?) AND (owner_id=? OR ?) AND revision=?",
+                edit.board().toString(),id,Workspace.key(),Workspace.limit(),Workspace.limit(),owner,Workspace.manager(),edit.revision());
         if(count != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,"画布已发生变化，请重新打开项目");
     }
 }

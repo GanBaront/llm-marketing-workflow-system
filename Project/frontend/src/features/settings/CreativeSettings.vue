@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { onBeforeRouteLeave,onBeforeRouteUpdate } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { copyPlatforms } from '../../shared/copyPlatforms'
-import { pref,colors,orderReset,defaults } from './preferences'
+import { pref,colors,layoutReset,defaults } from './preferences'
 defineProps<{tab:string}>()
 const themes=[['light','浅色'],['dark','深色'],['system','跟随系统']]
 const tones={FRESH_NATURAL:'清新自然',PROFESSIONAL:'专业严谨',PLAYFUL:'活泼俏皮',WARM:'温暖亲切'}
@@ -17,7 +17,7 @@ onBeforeRouteUpdate(guard)
 function reset(){
   const d=defaults()
   Object.assign(pref,{width:d.width,fold:false})
-  orderReset.value++
+  layoutReset.value++
 }
 </script>
 <template>
@@ -36,7 +36,7 @@ function reset(){
   <label class="line">浅色侧边栏<input type="checkbox" v-model="pref.lightRail"></label>
   <label class="line">收起侧边栏<input type="checkbox" v-model="pref.fold"></label>
   <label class="field">展开宽度 · {{pref.width}} px<input type="range" min="208" max="360" :value="pref.width" @change="pref.width=Number(($event.target as HTMLInputElement).value)"></label>
-  <button class="minor" @click="reset">恢复默认宽度和菜单顺序</button>
+  <button class="minor" @click="reset">恢复默认侧栏布局</button>
 </template>
 <template v-else-if="tab==='ai'">
   <p>用于新打开的创作页面。营销活动已有的配置优先。</p>

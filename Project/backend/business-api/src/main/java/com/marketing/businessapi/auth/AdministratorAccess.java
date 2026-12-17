@@ -22,10 +22,4 @@ public class AdministratorAccess {
         return !userId.isEmpty() && userId.equals(id);
     }
 
-    public boolean permission(String id, boolean review, boolean fallback) {
-        if (db==null) return fallback;
-        String column=review?"can_review":"can_publish";
-        return Boolean.TRUE.equals(db.queryForObject("SELECT COALESCE((SELECT "+column+
-            " FROM user_settings WHERE user_id=?),?)",Boolean.class,id,fallback));
-    }
 }

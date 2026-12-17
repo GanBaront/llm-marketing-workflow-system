@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { UserRound,LockKeyhole,Palette,Bell,Sparkles,Workflow,HardDrive,Users,Activity,Info,Search,ChevronRight } from 'lucide-vue-next'
 import { me,ready,problem,saving,unsaved,persist,loadSettings } from './preferences'
+import { can, currentWorkspace } from '../../shared/workspace'
 import AccountSettings from './AccountSettings.vue'
 import CreativeSettings from './CreativeSettings.vue'
 import SystemSettings from './SystemSettings.vue'
@@ -19,10 +20,15 @@ const pages=[
   {id:'workflow',label:'工作流设置',icon:Workflow,section:'偏好设置',hint:'自动保存、画布背景、节点吸附和运行偏好'},
   {id:'storage',label:'存储与数据',icon:HardDrive,section:'数据与系统',hint:'素材容量统计和缓存清理'},
   {id:'about',label:'关于系统',icon:Info,section:'数据与系统',hint:'版本、技术架构、用户协议和隐私政策'},
-  {id:'users',label:'用户管理',icon:Users,section:'管理员专区',hint:'账号启用、禁用、角色和权限管理'},
-  {id:'services',label:'AI 服务管理',icon:Activity,section:'管理员专区',hint:'服务状态、模型信息和调用统计'},
+  {id:'users',label:'用户管理',icon:Users,section:'平台管理',hint:'账号启用、禁用和平台管理员身份'},
+  {id:'services',label:'AI 服务管理',icon:Activity,section:'平台管理',hint:'服务状态、模型信息和调用统计'},
 ]
-const available=computed(()=>pages.filter(p=>me.administrator||p.section!=='管理员专区'))
+const available=computed(()=>pages.filter(p=>{
+  if(p.section==='平台管理')return currentWorkspace.value.platformAdmin && can('platform')
+  if(p.id==='ai')return can('create')
+  if(p.id==='workflow')return can('workflow.write')
+  return true
+}))
 const matches=computed(()=>available.value.filter(p=>(p.label+p.hint).toLowerCase().includes(search.value.trim().toLowerCase())))
 const current=computed(()=>available.value.find(p=>p.id===route.query.tab)??pages[0])
 const groups=computed(()=>[...new Set(matches.value.map(i=>i.section))])

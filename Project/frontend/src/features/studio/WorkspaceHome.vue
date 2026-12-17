@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../shared/workspace'
 // 组件职责：创作工作空间首页，以卡片网格展示全部六种创作工具（文案、详情图、参考样式、抠图、去水印、精修），每张卡片带输入/效果示例图与说明。
 // 主要交互：点击卡片跳转到对应工具的工作台页面。
 import { ArrowUpRight } from 'lucide-vue-next'
@@ -14,7 +15,7 @@ const comparison: Record<StudioTool['key'], [string, string]> = {
 }
 </script>
 <template>
-  <section class="studio-home">
+  <section v-if="can('create')" class="studio-home">
     <h1>创作工作空间</h1>
     <p>从输入与效果示例中，选择这次要用的创作工具。</p>
     <div class="tools">

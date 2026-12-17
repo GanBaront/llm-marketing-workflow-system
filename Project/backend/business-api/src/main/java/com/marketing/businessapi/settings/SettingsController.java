@@ -1,9 +1,11 @@
 package com.marketing.businessapi.settings;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.auth.AdministratorAccess;
-import com.marketing.businessapi.auth.AuthController;
+import com.marketing.businessapi.auth.CredentialRules;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
@@ -13,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @RestController
@@ -89,10 +90,11 @@ public class SettingsController {
     @PutMapping("/password")
     void password(@RequestAttribute("authenticatedUserId") String user,@RequestAttribute("currentSessionHash") String hash,
                   @Valid @RequestBody Password form) {
-        String encoded=db.queryForObject("SELECT password_hash FROM users WHERE user_id=? FOR UPDATE",String.class,user);
-        if(form.current().getBytes(StandardCharsets.UTF_8).length>72 || !encoder.matches(form.current(),encoded))
+        if(!CredentialRules.isPrintablePassword(form.current()) || form.current().length()>CredentialRules.MAX_PASSWORD_LENGTH)
             throw bad("原密码不正确");
-        AuthController.strong(form.replacement());
+        if(!CredentialRules.isStrongPassword(form.replacement()))throw bad(CredentialRules.PASSWORD_HINT);
+        String encoded=db.queryForObject("SELECT password_hash FROM users WHERE user_id=? FOR UPDATE",String.class,user);
+        if(!encoder.matches(form.current(),encoded))throw bad("原密码不正确");
         if(form.current().equals(form.replacement()))throw bad("新密码不能与原密码相同");
         db.update("UPDATE users SET password_hash=? WHERE user_id=?",encoder.encode(form.replacement()),user);
         revoke(user,hash);
@@ -104,8 +106,8 @@ public class SettingsController {
             SELECT CASE WHEN status IN ('WORKFLOW_INPUT','WORKFLOW_PREVIEW') THEN '工作流临时图片'
               WHEN JSON_CONTAINS(tags,JSON_QUOTE('AI生成')) THEN 'AI 生成图片'
               ELSE '上传素材' END AS category,COUNT(*) AS amount,SUM(file_size) AS bytes
-            FROM marketing_assets WHERE status<>'DELETED' GROUP BY category
-            """);
+            FROM marketing_assets WHERE space_id=? AND status<>'DELETED' GROUP BY category
+            """,Workspace.key());
     }
 
     private ResponseStatusException bad(String reason){return new ResponseStatusException(HttpStatus.BAD_REQUEST,reason);}

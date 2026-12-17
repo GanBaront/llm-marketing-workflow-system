@@ -24,7 +24,7 @@
 
 版本记录显示作者、审核人、发布人、停用人和对应时间。已提交的正文保持原样。文章行锁串行处理同一条目的写操作，版本修订号用于拒绝过期页面的写入。过期请求返回 HTTP 409，页面提供重新加载入口。
 
-业务服务通过环境变量 `KNOWLEDGE_REVIEWER_IDS` 和 `KNOWLEDGE_PUBLISHER_IDS` 分别接收审核人和发布人的账号 ID。多个 ID 以英文逗号分隔，账号 ID 可从知识库底部「我的资料权限」查看。配置在业务服务启动时加载。名单留空时成员仍可查看、起草和送审。本次本机演示未向真实账号新增授权，三种角色的操作在独立验收实例中使用临时身份验证。
+个人空间可从草稿直接发布。团队空间由商品资料管理员、组织管理员或所有者维护并发布知识，内容审核员、组织管理员或所有者可审核他人稿件。旧版全局审核和发布名单已停用。详见[个人空间与组织协作](../architecture/workspaces.md)。
 
 ## 生成如何选材
 
@@ -50,7 +50,7 @@
 
 ## 本机复演
 
-1. 已有开发库先应用[增量迁移](../../database/migrations/2026-11-26-category-knowledge.sql)。固定样例使用[两类商品与活动](../../database/seeds/demo_category_workflows.sql)和[两条演示指引](../../database/seeds/demo_category_knowledge.sql)。重复导入保留已有修订和停用状态。
+1. 已有开发库先应用[增量迁移](../../database/migrations/2026-11-26-category-knowledge.sql)。固定样例使用[两类商品与活动](../../database/seeds/demo_category_workflows.sql)和[两条演示指引](../../database/seeds/demo_category_knowledge.sql)。导入后为演示账号执行[演示数据归属脚本](../../database/seeds/assign_demo_workspace.sql)。重复导入保留已有修订和停用状态。
 2. 启动新版业务服务与 AI 编排服务。登录工作台，在「类别知识库」切换生鲜和数码，点击标题查看适用渠道、全文和发布记录。
 3. 在「AI 内容生成」分别选择演示草莓的「鲜果日常」和演示耳机的「耳机规格」活动。任务中心可按任务编号查找本机已经运行过的样例。
 

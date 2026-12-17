@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { can } from '../../shared/workspace'
 // 组件职责：品牌管理页，以表格分页展示品牌资料，支持按关键词和状态筛选，并通过弹窗新建/编辑品牌（名称、定位、语气、视觉规范、状态）。
 // 主要交互：搜索与状态筛选、分页加载、打开弹窗填写表单并保存到后端。
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, vLoading } from 'element-plus'
 import { catalogApi, type Brand, type BrandInput } from '../../shared/api/catalog'
 
 const items = ref<Brand[]>([])
@@ -75,8 +76,8 @@ onMounted(load)
 <template>
   <div class="catalog-page">
     <header class="page-heading">
-      <div><span class="eyebrow">品牌资料库</span><h1>品牌管理</h1><p>维护品牌定位与语气，让生成内容更贴近品牌表达。</p></div>
-      <el-button type="primary" @click="openCreate">新建品牌</el-button>
+      <div><span class="eyebrow">品牌资料库</span><h1>品牌管理</h1><p>查看品牌定位、语气和视觉规范。</p></div>
+      <el-button v-if="can('catalog.write')" type="primary" @click="openCreate">新建品牌</el-button>
     </header>
 
     <section class="filter-bar">
@@ -87,25 +88,25 @@ onMounted(load)
     </section>
 
     <section class="table-card" v-loading="loading">
-      <el-table :data="items" row-key="id" empty-text="暂无品牌资料，可以创建第一个品牌。">
+      <el-table :data="items" row-key="id" empty-text="暂无品牌资料。">
         <el-table-column prop="name" label="品牌名称" min-width="180"><template #default="scope"><strong>{{ scope.row.name }}</strong></template></el-table-column>
         <el-table-column prop="positioning" label="品牌定位" min-width="220" show-overflow-tooltip />
         <el-table-column prop="tone" label="品牌语气" min-width="140" />
         <el-table-column prop="status" label="状态" width="100"><template #default="scope"><el-tag :type="scope.row.status === 'ACTIVE' ? 'success' : 'info'" effect="light">{{ scope.row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template></el-table-column>
-        <el-table-column label="操作" width="100" fixed="right"><template #default="scope"><el-button link type="primary" @click="openEdit(scope.row)">编辑</el-button></template></el-table-column>
+        <el-table-column label="操作" width="100" fixed="right"><template #default="scope"><el-button link type="primary" @click="openEdit(scope.row)">{{ can('catalog.write') ? '编辑' : '详情' }}</el-button></template></el-table-column>
       </el-table>
       <div v-if="total > pageSize" class="pagination"><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="prev, pager, next" @current-change="load" /></div>
     </section>
 
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑品牌' : '新建品牌'" width="620px" destroy-on-close>
-      <el-form label-position="top" class="brand-form">
+    <el-dialog v-model="dialogVisible" :title="can('catalog.write') ? (editingId ? '编辑品牌' : '新建品牌') : '品牌详情'" width="620px" destroy-on-close>
+      <el-form label-position="top" class="brand-form" :disabled="!can('catalog.write')">
         <el-form-item label="品牌名称" required><el-input v-model="form.name" maxlength="120" show-word-limit placeholder="例如：晨光森林" /></el-form-item>
         <div class="form-grid"><el-form-item label="品牌定位"><el-input v-model="form.positioning" maxlength="500" type="textarea" :rows="2" placeholder="描述品牌希望传达的价值" /></el-form-item><el-form-item label="品牌语气"><el-input v-model="form.tone" maxlength="120" placeholder="例如：清新自然、专业可信" /></el-form-item></div>
         <el-form-item label="品牌介绍"><el-input v-model="form.description" maxlength="5000" type="textarea" :rows="3" placeholder="简要介绍品牌" /></el-form-item>
         <el-form-item label="视觉规范"><el-input v-model="form.visualGuidelines" maxlength="5000" type="textarea" :rows="3" placeholder="记录颜色、字体、视觉风格等规范" /></el-form-item>
         <el-form-item label="状态"><el-select v-model="form.status"><el-option label="启用" value="ACTIVE" /><el-option label="停用" value="INACTIVE" /></el-select></el-form-item>
       </el-form>
-      <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存品牌</el-button></template>
+      <template #footer><el-button @click="dialogVisible = false">{{ can('catalog.write') ? '取消' : '关闭' }}</el-button><el-button v-if="can('catalog.write')" type="primary" :loading="saving" @click="save">保存品牌</el-button></template>
     </el-dialog>
   </div>
 </template>

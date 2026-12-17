@@ -5,7 +5,6 @@ import com.marketing.businessapi.generation.GenerationModels.CreateTaskResponse;
 import com.marketing.businessapi.knowledge.KnowledgeModels.Detail;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.MethodParameter;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,17 +18,11 @@ import java.util.*;
 @RestControllerAdvice
 class NotificationEvents implements ResponseBodyAdvice<Object> {
     private final ObjectProvider<Inbox> provider;
-    private final String admin;
     private final ObjectProvider<PlatformTransactionManager> transactions;
-    private final Set<String> reviewers = new HashSet<>();
 
-    NotificationEvents(ObjectProvider<Inbox> provider,ObjectProvider<PlatformTransactionManager> transactions,@Value("${APP_ADMIN_USER_ID:}") String admin,
-                       @Value("${app.knowledge.reviewer-ids:}") String reviewers) {
+    NotificationEvents(ObjectProvider<Inbox> provider,ObjectProvider<PlatformTransactionManager> transactions) {
         this.provider=provider;
         this.transactions=transactions;
-        this.admin=admin.strip();
-        this.reviewers.add(this.admin);
-        for (String id:reviewers.split(",")) this.reviewers.add(id.strip());
     }
 
     public boolean supports(MethodParameter method, Class<? extends HttpMessageConverter<?>> converter) {
@@ -78,20 +71,15 @@ class NotificationEvents implements ResponseBodyAdvice<Object> {
             String text="「"+v.title()+"」第 "+v.version()+" 版";
             switch(v.status()) {
                 case PENDING -> {
-                    var recipients=new HashSet<>(reviewers);
-                    inbox.db.query("SELECT user_id,administrator,can_review FROM user_settings",r->{
-                        String id=r.getString(1);
-                        if(r.getBoolean(2)||r.getBoolean(3))recipients.add(id);
-                        else if(r.getObject(3)!=null&&!id.equals(admin))recipients.remove(id);
-                    });
-                    recipients.forEach(id->inbox.send(id,key,"KNOW_PENDING","知识条目待审核",text,path,false));
+                    var excluded = new HashSet<>(inbox.db.queryForList(
+                        "SELECT user_id FROM knowledge_contributors WHERE article_id=? AND version_no=?",
+                        String.class,article.id(),v.version()));
+                    excluded.add(v.authorId());
+                    inbox.broadcast(Inbox.Scope.current(),excluded,key,"KNOW_PENDING","知识条目待审核",text,path);
                 }
                 case APPROVED, REJECTED -> inbox.send(v.authorId(),key,"KNOW_RESULT",
                     v.status().name().equals("APPROVED")?"知识审核通过":"知识已退回",text,path,false);
-                case PUBLISHED -> {
-                    inbox.send(v.authorId(),key,"KNOW_PUBLISHED","知识已发布",text,path,false);
-                    inbox.send(admin,key,"KNOW_PUBLISHED","知识已发布",text,path,false);
-                }
+                case PUBLISHED -> inbox.send(v.authorId(),key,"KNOW_PUBLISHED","知识已发布",text,path,false);
                 default -> { }
             }
         }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../shared/workspace'
 // 组件职责：营销活动新建/编辑弹窗，以四步向导（活动信息、商品与客群、渠道与主题、确认）收集活动资料并在最后一步汇总。
 // 主要交互：分步校验与上一步/下一步切换、多选营销渠道、编辑时回填活动数据，提交时向父组件 emit save 事件。
 import { computed, reactive, ref, watch } from 'vue'
@@ -60,7 +61,7 @@ watch(() => [props.modelValue, props.campaign] as const, ([open]) => { if (open)
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="campaign ? '编辑营销活动' : '创建营销活动'" width="720px" destroy-on-close>
+  <el-dialog v-model="visible" :title="campaign ? '编辑营销活动' : '创建营销活动'" width="min(720px,94vw)" destroy-on-close>
     <el-steps :active="step" align-center finish-status="success" class="wizard-steps">
       <el-step title="活动信息" /><el-step title="商品与客群" /><el-step title="渠道与主题" /><el-step title="确认" />
     </el-steps>
@@ -72,7 +73,7 @@ watch(() => [props.modelValue, props.campaign] as const, ([open]) => { if (open)
       </template>
       <template v-else-if="step === 1">
         <el-form-item label="关联商品" required><el-select v-model="form.productId" filterable placeholder="选择启用中的商品"><el-option v-for="product in products.filter(item => item.status === 'ACTIVE')" :key="product.id" :label="product.name" :value="product.id" /></el-select><small v-if="selectedProduct?.demo" class="demo-hint">当前为演示商品资料</small></el-form-item>
-        <p v-if="!products.some(item => item.status === 'ACTIVE')" class="no-products">当前没有启用商品，请先到商品管理添加并启用商品。</p>
+        <p v-if="!products.some(item => item.status === 'ACTIVE')" class="no-products">当前没有启用商品，{{ can('catalog.write') ? '请先到商品管理添加并启用商品。' : '请联系有权限的成员添加并启用商品。' }}</p>
         <el-form-item label="目标客群" required><el-input v-model="form.targetAudience" maxlength="500" type="textarea" :rows="3" placeholder="描述活动希望触达的人群" /></el-form-item>
       </template>
       <template v-else-if="step === 2">
@@ -83,7 +84,7 @@ watch(() => [props.modelValue, props.campaign] as const, ([open]) => { if (open)
       </template>
       <template v-else>
         <div class="summary-card"><div><small>活动名称</small><strong>{{ form.name }}</strong></div><div><small>营销目标</small><span>{{ form.objective }}</span></div><div><small>关联商品</small><span>{{ selectedProduct?.name || '请选择商品' }}</span></div><div><small>目标客群</small><span>{{ form.targetAudience }}</span></div><div><small>渠道 / 主题</small><span>{{ channels.join('、') }} · {{ form.theme }}</span></div><div><small>文案风格 / 状态</small><span>{{ tones.find(item => item.value === form.copyTone)?.label }} · {{ statuses.find(item => item.value === form.status)?.label }}</span></div></div>
-        <p class="summary-note">保存后可从活动发起文案生成，活动目标、客群、渠道和主题会作为创作方向传入 AI 工作流。</p>
+        <p class="summary-note">有创作权限的成员可从活动发起文案生成，活动目标、客群、渠道和主题会作为创作方向传入 AI 工作流。</p>
       </template>
     </el-form>
     <template #footer><div class="dialog-footer"><el-button @click="visible = false">取消</el-button><span /><el-button v-if="step > 0" @click="step -= 1">上一步</el-button><el-button v-if="step < 3" type="primary" @click="next">下一步</el-button><el-button v-else type="primary" :loading="saving" :disabled="saving" @click="submit">保存活动</el-button></div></template>

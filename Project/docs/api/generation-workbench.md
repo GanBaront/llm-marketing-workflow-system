@@ -6,7 +6,7 @@
 
 `GET /api/v1/products?status=active&page=1&pageSize=20`
 
-登录用户可查询共享工作区中状态为 ACTIVE 的商品。页码从 1 开始，pageSize 范围为 1 至 100。
+登录用户可查询当前空间内有权查看且状态为 ACTIVE 的商品。页码从 1 开始，pageSize 范围为 1 至 100。
 
 ```json
 {
@@ -21,7 +21,7 @@
 
 ## 商品与品牌资料维护
 
-商品与品牌管理页面使用登录会话维护团队共享资料。
+商品与品牌管理页面按[工作空间权限](../architecture/workspaces.md)读取和维护资料。
 
 - `GET /api/v1/brands?keyword=&status=ALL&page=1&pageSize=100`：分页查询品牌；`status` 支持 `ALL | ACTIVE | INACTIVE`。
 - `POST /api/v1/brands`、`PUT /api/v1/brands/{brandId}`：创建或完整更新品牌，字段为 `name`、`description`、`positioning`、`tone`、`visualGuidelines`、`status`。
@@ -39,7 +39,7 @@
 - `GET /api/v1/campaigns/{campaignId}`：查询活动详情。
 - `POST /api/v1/campaigns`、`PUT /api/v1/campaigns/{campaignId}`：创建或完整更新活动。字段为 `name`、`productId`、`objective`、`targetAudience`、`channels`、`theme`、`copyTone`、`requirements`、`status`、`startAt`、`endAt`。
 - `status` 为 `DRAFT | ACTIVE | COMPLETED | ARCHIVED`；不提供物理删除。活动必须关联启用商品；开始/结束时间可不填，结束时间不得早于开始时间。已有生成任务关联活动后，不允许更换该活动的商品。
-- 活动维护和查询沿用团队共享工作区的登录会话。
+- 查询和维护当前空间的活动分别要求 `campaign.read` 和 `campaign.write` 权限。
 
 ## 创建生成任务
 
@@ -106,7 +106,7 @@
 
 只读分页查询任务摘要。`status` 支持 `ALL | QUEUED | PROCESSING | SUCCEEDED | FAILED | CANCELLED`；`productId` 可选；`keyword` 同时匹配任务编号和商品名称；`page` 从 1 开始，`pageSize` 为 1 至 100。返回 `items`、`page`、`pageSize`、`total`；每条任务摘要包含 `taskId`、`productId`、`productName`、`productDemo`、`campaignId`、`campaignName`、`mode`、`status`、`progress`、`stage`、`errorCode`、`createdAt` 和 `updatedAt`。任务中心详情继续使用下述详情接口，不重复返回候选文案。
 
-列表展示当前团队共享工作区的任务。
+列表只展示当前空间内有权查看的任务。团队中仅承担创作工作的成员只能查看自己的任务，部门管理员的查询范围限于本部门。
 
 `GET /api/v1/generation-tasks/{taskId}`
 

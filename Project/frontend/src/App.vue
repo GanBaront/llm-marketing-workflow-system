@@ -1,6 +1,6 @@
 <template>
   <router-view v-if="$route.meta.public" />
-  <AppLayout v-else />
+  <AppLayout v-else-if="$route.matched.length" />
 </template>
 
 <script setup lang="ts">

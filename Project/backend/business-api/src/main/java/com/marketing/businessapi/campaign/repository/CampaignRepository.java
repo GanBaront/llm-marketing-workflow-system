@@ -4,6 +4,8 @@
  */
 package com.marketing.businessapi.campaign.repository;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.campaign.CampaignModels.*;
@@ -47,31 +49,31 @@ public class CampaignRepository {
     }
 
     public Campaign findById(String id) {
-        List<Campaign> items = jdbc.query(selectSql() + " WHERE c.campaign_id = ?",
+        List<Campaign> items = jdbc.query(selectSql() + " WHERE c.campaign_id = ? AND c.space_id=? AND (? IS NULL OR c.space_department=?)",
                 (rs, row) -> mapCampaign(rs.getString("campaign_id"), rs.getString("name"),
                         rs.getString("product_id"), rs.getString("product_name"), rs.getBoolean("is_demo"),
                         rs.getString("objective"), rs.getString("target_audience"), rs.getString("channels"),
                         rs.getString("theme"), rs.getString("copy_tone"), rs.getString("requirements"),
                         rs.getString("status"), rs.getTimestamp("start_at"), rs.getTimestamp("end_at"),
-                        rs.getTimestamp("created_at").toLocalDateTime(), rs.getTimestamp("updated_at").toLocalDateTime()), id);
+                        rs.getTimestamp("created_at").toLocalDateTime(), rs.getTimestamp("updated_at").toLocalDateTime()), id, Workspace.key(), Workspace.limit(), Workspace.limit());
         return items.isEmpty() ? null : items.get(0);
     }
 
     public boolean exists(String id) {
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM marketing_campaigns WHERE campaign_id = ?", Integer.class, id);
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM marketing_campaigns WHERE campaign_id = ? AND space_id=? AND (? IS NULL OR space_department=?)", Integer.class, id, Workspace.key(), Workspace.limit(), Workspace.limit());
         return count != null && count > 0;
     }
 
     public boolean isUsableForGeneration(String id, String productId) {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM marketing_campaigns
-                WHERE campaign_id = ? AND product_id = ? AND status IN ('DRAFT', 'ACTIVE')
-                """, Integer.class, id, productId);
+                WHERE campaign_id = ? AND product_id = ? AND space_id=? AND (? IS NULL OR space_department=?) AND status IN ('DRAFT', 'ACTIVE')
+                """, Integer.class, id, productId, Workspace.key(), Workspace.limit(), Workspace.limit());
         return count != null && count > 0;
     }
 
     public boolean hasLinkedTasks(String id) {
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM generation_tasks WHERE campaign_id = ?", Integer.class, id);
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM generation_tasks WHERE campaign_id = ? AND space_id=? AND (? IS NULL OR space_department=?)", Integer.class, id, Workspace.key(), Workspace.limit(), Workspace.limit());
         return count != null && count > 0;
     }
 
@@ -83,34 +85,36 @@ public class CampaignRepository {
     }
 
     public boolean productIsActive(String productId) {
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE product_id = ? AND status = 'ACTIVE'",
-                Integer.class, productId);
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE product_id = ? AND space_id=? AND (? IS NULL OR space_department=?) AND status = 'ACTIVE'",
+                Integer.class, productId, Workspace.key(), Workspace.limit(), Workspace.limit());
         return count != null && count > 0;
     }
 
     public void insert(String id, CampaignRequest request, String status) {
         jdbc.update("""
                 INSERT INTO marketing_campaigns
-                    (campaign_id, product_id, name, objective, target_audience, channels, theme,
+                    (space_id, space_department, campaign_id, product_id, name, objective, target_audience, channels, theme,
                      copy_tone, requirements, status, start_at, end_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, request.productId(), request.name().trim(), request.objective().trim(),
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, Workspace.key(), Workspace.department(), id, request.productId(), request.name().trim(), request.objective().trim(),
                 request.targetAudience().trim(), writeChannels(request.channels()), request.theme().trim(),
                 request.copyTone().name(), blankToNull(request.requirements()), status, request.startAt(), request.endAt());
     }
 
     public void update(String id, CampaignRequest request, String status) {
-        jdbc.update("""
+        int changed = jdbc.update("""
                 UPDATE marketing_campaigns SET product_id = ?, name = ?, objective = ?, target_audience = ?,
                     channels = ?, theme = ?, copy_tone = ?, requirements = ?, status = ?, start_at = ?, end_at = ?
-                WHERE campaign_id = ?
+                WHERE campaign_id = ? AND space_id=? AND (? IS NULL OR space_department=?)
                 """, request.productId(), request.name().trim(), request.objective().trim(),
                 request.targetAudience().trim(), writeChannels(request.channels()), request.theme().trim(),
-                request.copyTone().name(), blankToNull(request.requirements()), status, request.startAt(), request.endAt(), id);
+                request.copyTone().name(), blankToNull(request.requirements()), status, request.startAt(), request.endAt(), id, Workspace.key(), Workspace.limit(), Workspace.limit());
+        Workspace.require(changed == 1);
     }
 
     private String buildFilter(String keyword, String productId, String status, List<Object> arguments) {
-        StringBuilder filter = new StringBuilder(" WHERE 1 = 1");
+        StringBuilder filter = new StringBuilder(" WHERE c.space_id=? AND (? IS NULL OR c.space_department=?)");
+        arguments.add(Workspace.key()); arguments.add(Workspace.limit()); arguments.add(Workspace.limit());
         if (keyword != null) {
             filter.append(" AND (c.name LIKE ? OR p.name LIKE ?)");
             arguments.add("%" + keyword + "%");

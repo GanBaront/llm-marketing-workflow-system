@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import AuthCanvas from './AuthCanvas.vue'
+import CredentialInput from './CredentialInput.vue'
+import { passwordHint, strongPassword, usernameHint, validContact, validPassword, validUsername } from './credentials'
 // 组件职责：认证页面，按路由模式提供登录、注册（可由环境变量关闭）和忘记密码三种表单，左侧为品牌宣传区。
 // 主要交互：表单校验（账号格式/密码强度/图形验证码）、发送邮箱或短信验证码（60 秒倒计时）、提交后跳转登录或工作台。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -7,6 +9,7 @@ import { useRoute,useRouter } from 'vue-router'
 import axios from 'axios'
 import { http } from '../../shared/api/http'
 import { ElMessage } from 'element-plus'
+import { Eye, EyeClosed } from 'lucide-vue-next'
 const route = useRoute()
 const router = useRouter()
 const mode = ref(String(route.meta.authMode || 'login'))
@@ -24,6 +27,7 @@ const busy = ref(false)
 const sendingCode = ref(false)
 const secondsUntilResend = ref(0)
 const showPassword = ref(false)
+const showConfirm = ref(false)
 const accountTouched = ref(false)
 const passwordTouched = ref(false)
 const loginError = ref('')
@@ -31,12 +35,15 @@ let countdownTimer: ReturnType<typeof setInterval> | undefined
 
 watch(() => route.meta.authMode, (value) => {
   mode.value = String(value || 'login')
+  if (mode.value === 'register' && !validUsername(account.value)) account.value = ''
+  if (mode.value === 'forgot' && !validContact(account.value)) account.value = ''
   secondsUntilResend.value = 0
   code.value = ''
   password.value = ''
   confirm.value = ''
   captcha.value = ''
   showPassword.value = false
+  showConfirm.value = false
   accountTouched.value = false
   passwordTouched.value = false
   loginError.value = ''
@@ -45,15 +52,11 @@ watch(() => route.meta.authMode, (value) => {
 })
 onBeforeUnmount(() => { if (countdownTimer) clearInterval(countdownTimer) })
 
-const validContact = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account.value)
-  || /^\+?[1-9]\d{7,14}$/.test(account.value))
-const validUsername = computed(() => /^[\p{L}\p{N}][\p{L}\p{N}_-]{2,31}$/u.test(account.value)
-  && !/^\+?[1-9]\d{7,14}$/.test(account.value))
 const validAccount = computed(() => mode.value === 'register'
-  ? validUsername.value
-  : mode.value === 'forgot' ? validContact.value : validContact.value || validUsername.value)
+  ? validUsername(account.value)
+  : validContact(account.value) || (mode.value === 'login' && validUsername(account.value)))
 const accountError = computed(() => {
-  const hint = mode.value === 'register' ? '自定义账号需为 3-32 位中文、字母或数字，可包含下划线和连字符；不能直接使用邮箱或手机号'
+  const hint = mode.value === 'register' ? usernameHint
     : mode.value === 'forgot' ? '请输入注册时使用的邮箱或手机号' : '请输入有效账号'
   return !account.value && accountTouched.value
     ? mode.value === 'register' ? '请输入自定义账号' : '请输入账号'
@@ -61,10 +64,6 @@ const accountError = computed(() => {
 })
 const passwordError = computed(() => mode.value === 'login' && passwordTouched.value && !password.value
   ? '请输入密码' : '')
-const validPassword = computed(() => password.value.length >= 10
-  && new TextEncoder().encode(password.value).length <= 72
-  && /[a-z]/.test(password.value) && /[A-Z]/.test(password.value)
-  && /\d/.test(password.value) && /[^A-Za-z0-9]/.test(password.value))
 
 async function refreshCaptcha() {
   captcha.value = ''
@@ -79,9 +78,10 @@ async function refreshCaptcha() {
   }
 }
 
-async function sendCode() {
+async function sendCode(event: MouseEvent) {
   if (sendingCode.value || secondsUntilResend.value > 0) return
-  if (!validContact.value) return ElMessage.warning('请输入有效邮箱或手机号')
+  if (!(event.currentTarget as HTMLButtonElement).form?.reportValidity()) return
+  if (!validContact(account.value)) return ElMessage.warning('请输入有效邮箱或手机号')
   if (!captchaId.value || !captcha.value) return ElMessage.warning('请填写图形验证码')
   sendingCode.value = true
   try {
@@ -113,11 +113,11 @@ async function submit() {
     accountTouched.value = true
     return ElMessage.warning(accountError.value || '请输入账号')
   }
-  if (mode.value === 'login' && !password.value) {
+  if (mode.value === 'login' && !validPassword(password.value)) {
     passwordTouched.value = true
     return ElMessage.warning('请输入密码')
   }
-  if (mode.value !== 'login' && (!validPassword.value || password.value !== confirm.value)) {
+  if (mode.value !== 'login' && (!strongPassword(password.value) || password.value !== confirm.value)) {
     return ElMessage.warning('请检查密码强度及确认密码')
   }
   if (mode.value === 'register' && !terms.value) return ElMessage.warning('请先同意用户协议和隐私政策')
@@ -212,9 +212,11 @@ function resetArtwork(event: PointerEvent) {
       <div v-if="mode === 'register' && !registrationEnabled" class="registration-closed">
         当前暂停自助注册。如需开通账号，请联系管理员。
       </div>
-      <form v-else @submit.prevent="submit">
+      <form v-else :key="mode" @submit.prevent="submit">
         <label>{{ mode === 'register' ? '自定义账号' : mode === 'forgot' ? '注册邮箱 / 手机号' : '账号' }}
-          <input v-model.trim="account" autocomplete="username" :placeholder="mode === 'register' ? '3-32 位中文、字母或数字，不接受邮箱或手机号' : mode === 'forgot' ? '请输入注册时使用的邮箱或手机号' : '请输入账号'" @blur="accountTouched = true" @input="accountTouched = true; loginError = ''">
+          <CredentialInput v-model="account" :kind="mode === 'register' ? 'username' : 'account'" autocomplete="username"
+            :placeholder="mode === 'register' ? '3–32 位英文字母、数字、下划线或连字符' : mode === 'forgot' ? '请输入注册时使用的邮箱或手机号' : '请输入账号'"
+            @blur="accountTouched = true" @update:model-value="accountTouched = true; loginError = ''"/>
           <small v-if="accountError">{{ accountError }}</small>
         </label>
         <label v-if="mode === 'forgot'">验证码
@@ -225,19 +227,32 @@ function resetArtwork(event: PointerEvent) {
             </button>
           </div>
         </label>
-        <label>密码
+        <div class="password-field">
+          <label for="auth-password">密码</label>
           <div class="password-row">
-            <input v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" placeholder="请输入密码" @input="passwordTouched = true; loginError = ''">
-            <button type="button" class="toggle-password" @click="showPassword = !showPassword">{{ showPassword ? '隐藏' : '显示' }}</button>
+            <CredentialInput id="auth-password" v-model="password" :type="showPassword ? 'text' : 'password'"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" placeholder="请输入密码"
+              @update:model-value="passwordTouched = true; loginError = ''"/>
+            <button type="button" class="toggle-password" :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+              @mousedown.prevent @click="showPassword = !showPassword">
+              <component :is="showPassword ? Eye : EyeClosed" :size="19" aria-hidden="true" />
+            </button>
           </div>
           <small v-if="passwordError">{{ passwordError }}</small>
           <small v-if="loginError">{{ loginError }}</small>
-          <small v-if="mode !== 'login' && password && !validPassword">至少 10 位，包含大小写字母、数字和符号，且不超过 72 字节</small>
-        </label>
-        <label v-if="mode !== 'login'">确认密码
-          <input v-model="confirm" type="password" autocomplete="new-password" placeholder="再次输入密码">
+          <small v-if="mode !== 'login' && password && !strongPassword(password)">{{ passwordHint }}</small>
+        </div>
+        <div v-if="mode !== 'login'" class="password-field">
+          <label for="auth-confirm">确认密码</label>
+          <div class="password-row">
+            <CredentialInput id="auth-confirm" v-model="confirm" :type="showConfirm ? 'text' : 'password'" autocomplete="new-password" placeholder="再次输入密码"/>
+            <button type="button" class="toggle-password" :aria-label="showConfirm ? '隐藏确认密码' : '显示确认密码'"
+              @mousedown.prevent @click="showConfirm = !showConfirm">
+              <component :is="showConfirm ? Eye : EyeClosed" :size="19" aria-hidden="true" />
+            </button>
+          </div>
           <small v-if="confirm && confirm !== password">两次密码不一致</small>
-        </label>
+        </div>
         <div class="captcha-row">
           <input v-model="captcha" inputmode="numeric" maxlength="4" aria-label="图形验证码" placeholder="图形验证码" @input="loginError = ''">
           <img v-if="image" :src="image" alt="图形验证码，点击刷新" title="点击刷新验证码" @click="refreshCaptcha">
@@ -285,12 +300,17 @@ function resetArtwork(event: PointerEvent) {
 .brand-note{margin:20px 0 0 62px;font-size:13px}
 .auth-panel{box-sizing:border-box;width:min(460px,calc(100% - 48px));margin:auto;padding:36px;background:#fff;border:1px solid #E8EAF0;border-radius:10px;box-shadow:0 2px 12px rgba(30,40,80,.04)}
 .form-head span{color:#6558F5;font-size:13px}.form-head h2{font-size:22px;font-weight:600;margin:10px 0}.form-head p{color:#697386;font-size:14px;line-height:1.6;margin:0 0 24px}
-form label{display:block;font-size:14px;font-weight:500;margin:16px 0}
+form > label,.password-field{display:block;font-size:14px;font-weight:500;margin:16px 0}
 input:not([type=checkbox]){box-sizing:border-box;width:100%;border:1px solid #E8EAF0;border-radius:6px;padding:11px 12px;margin-top:8px;font:inherit;color:#202338;background:#fff;transition:border-color .15s,box-shadow .15s}
 input:not([type=checkbox]):focus{outline:none;border-color:#6558F5;box-shadow:0 0 0 3px rgba(101,88,245,.12)}
 small{display:block;color:#E05252;font-size:13px;line-height:1.5;margin-top:5px}
-.password-row,.code-row,.captcha-row{display:flex;align-items:center;gap:8px}.password-row input,.code-row input,.captcha-row input{flex:1;min-width:0}
-.toggle-password{margin-left:-56px;border:0;background:transparent;color:#6558F5;cursor:pointer}
+.code-row,.captcha-row{display:flex;align-items:center;gap:8px}.code-row input,.captcha-row input{flex:1;min-width:0}
+.password-row{position:relative;margin-top:8px}
+.password-row input:not([type=checkbox]){display:block;margin-top:0;padding-right:46px}
+.password-row input::-ms-reveal{display:none}
+.toggle-password{position:absolute;inset:0 0 0 auto;width:44px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#697386;cursor:pointer}
+.toggle-password:hover,.toggle-password:focus-visible{color:#6558F5}
+.toggle-password:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
 .code-row button,.captcha-row button{border:0;background:none;color:#6558F5;cursor:pointer;white-space:nowrap}.code-row button:disabled{color:#9AA2B1;cursor:default}
 .captcha-row{margin-top:16px}.captcha-row img{width:120px;height:42px;object-fit:cover;border-radius:6px;border:1px solid #E8EAF0;cursor:pointer}
 .remember,.terms{display:flex!important;align-items:center;gap:8px;font-weight:400!important;flex-wrap:wrap}.remember a{margin-left:auto}

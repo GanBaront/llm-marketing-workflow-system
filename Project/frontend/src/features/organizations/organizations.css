@@ -1,0 +1,93 @@
+.org {
+  --positive: #14856f;
+  --danger: #bc3645;
+  margin: 0 auto;
+  max-width: 1160px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.dark .org { --positive: #63d9b7; --danger: #fb939e }
+.org h1,.org h2,.org p { margin: 0 }
+.org h1 { font-size: clamp(21px,2vw,26px); line-height: 1.4; font-weight: 660 }
+.org h2 { font-size: 15px; font-weight: 620 }
+.org p,.org time { font-size: 13px; line-height: 1.7; color: var(--muted) }
+.org small { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; line-height: 1.5 }
+.org-header,.org-buttons,.org-title,.org-tools,.org-line,.org-detail,.org-nav,.org-nav nav {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+}
+.org-header,.org-tools,.org-line,.org-nav { justify-content: space-between; flex-wrap: wrap }
+.org-header { margin: 4px 0 22px; gap: 18px }
+.org-header p { margin-top: 4px }
+.org-header .org-title { flex: 1 1 320px }
+.org-icon,.org-initial {
+  display: grid; place-items: center; background: var(--soft); color: var(--accent);
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+}
+.org-initial { font-size: 15px; font-weight: 600; border-radius: 50% }
+.org-title .org-icon { width: 48px; height: 48px; border-radius: 15px; background: var(--paper); border: 1px solid var(--hair) }
+.org-buttons { flex-wrap: wrap; gap: 8px }
+.org-buttons.end { justify-content: flex-end }
+.org button,.org-selected {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: inherit;
+  font: inherit; font-size: 13px; border: 1px solid transparent; background: none;
+  padding: 0 13px; min-height: 36px; border-radius: 8px; transition: color .15s, background .15s;
+}
+.org button:hover:not(:disabled) { color: var(--accent); background: var(--soft) }
+.org button:disabled { opacity: .55; cursor: not-allowed }
+.org button.primary { color: white; background: var(--accent) }
+.org button.primary:hover:not(:disabled) { color: white; background: var(--el-color-primary-dark-2) }
+.org button.secondary { border-color: var(--hair); background: var(--paper) }
+.org button.link { color: var(--accent); padding: 0 6px }
+.org button.danger,.org p[role=alert] { color: var(--danger) }
+.org button.danger:hover:not(:disabled) { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--paper)) }
+.org-sheet { padding: 0 24px 6px; background: var(--paper); border-radius: 15px; border: 1px solid var(--hair) }
+.org-nav { min-height: 59px; border-bottom: 1px solid var(--hair); flex-wrap: nowrap }
+.org-nav nav { gap: 20px; overflow-x: auto; scrollbar-width: thin }
+.org-nav nav button { padding: 0 2px; min-height: 58px; color: var(--muted); font-size: 14px; white-space: nowrap; position: relative }
+.org-nav nav button[aria-current] { color: var(--accent); font-weight: 600 }
+.org-nav nav button[aria-current]:after { content:''; height: 3px; position: absolute; inset: auto -1px -1px; border-radius: 3px 3px 0 0; background: currentColor }
+.org-tools { padding: 18px 0 }
+.org-line { padding: 17px 0 }
+.org-line+.org-line,.org-tools+.org-line { border-top: 1px solid var(--hair) }
+.org-line strong { font-size: 14px; font-weight: 580 }
+.org-role { border-radius: 6px; padding: 5px 9px; font-size: 12px; color: var(--muted); background: var(--back) }
+.org-selected { color: var(--positive); padding: 0; font-weight: 550; margin: 0 6px }
+.org-empty { padding: 42px 0; text-align: center }
+.org-form { display: grid; gap: 16px; padding-top: 5px }
+.org-form label { display: grid; gap: 8px; font-size: 13px; min-width: 0 }
+.org input:not([type=checkbox],[type=radio]),.org select {
+  border: 1px solid var(--hair); border-radius: 8px; padding: 8px 10px; min-height: 37px;
+  min-width: 0; color: inherit; font: inherit; background: var(--paper); max-width: 100%;
+}
+.org-tools input,.org-tools select { width: 176px }
+.org fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 10px 18px; flex-wrap: wrap }
+.org legend { font-size: 13px; padding: 0 0 10px }
+.org-form .org-tools { padding: 0 }
+.org-form .org-choice { display: flex; align-items: center; cursor: pointer; gap: 6px }
+.org-choice input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; flex: none }
+.org-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+.org-options .org-choice { align-items: flex-start; border: 1px solid var(--hair); border-radius: 9px; padding: 11px }
+.org-options .org-choice:has(:checked) { border-color: var(--accent); background: var(--soft) }
+.org-options .org-choice input { margin-top: 2px }
+.org label input.org-code[readonly] { text-align: center; font: 600 16px monospace; color: var(--accent); background: var(--soft) }
+@media (max-width: 720px) {
+  .org-sheet { padding: 0 14px 4px }
+  .org-nav { gap: 6px }
+  .org-nav nav { gap: 4px 12px; flex-wrap: wrap; padding: 8px 0 }
+  .org-nav nav button { min-height: 34px; font-size: 13px }
+  .org-title .org-icon { display: none }
+  .org-header .org-buttons { flex: 1 }
+  .org-header .org-buttons button { flex: 1; padding-inline: 5px }
+  .org-line { gap: 8px }
+  .org-tools input,.org-tools select { width: 100% }
+}
+@media (max-width: 480px) {
+  .org-options { grid-template-columns: 1fr }
+  .org-nav nav { display: grid; grid-template-columns: repeat(3,auto); gap: 2px 8px }
+  .org-nav nav button { font-size: 12px; padding-inline: 0 }
+}
+@media (max-width: 360px) {
+  .org-nav nav { grid-template-columns: repeat(2,auto) }
+  .org-sheet { padding-inline: 10px }
+}

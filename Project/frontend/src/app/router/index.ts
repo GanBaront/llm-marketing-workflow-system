@@ -1,13 +1,17 @@
 // 文件职责：应用路由配置，定义全部页面路由与全局登录守卫。
-// 主要内容：导出默认 router 实例，包含工作空间、AI 工具、商品/品牌/素材等内容管理路由；beforeEach 通过 /v1/auth/me 校验登录态。
+// 路由和侧栏使用同一组空间权限。后端独立校验每个请求。
 import { createRouter, createWebHistory } from 'vue-router'
 import { studioTools, toolPath } from '../../features/studio/tools'
-import { http } from '../../shared/api/http'
+import { loadWorkspace } from '../../shared/api/http'
+import { clearWorkspace, landingPage, mayVisit } from '../../shared/workspace'
+import { isAxiosError } from 'axios'
+import { ElMessage } from 'element-plus'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/workspace' },
+    { path: '/organizations', component: () => import('../../features/organizations/OrganizationPage.vue'), meta: { title: '我的组织' } },
     { path: '/settings', component: () => import('../../features/settings/SettingsPage.vue'), meta: { title: '系统设置', section: '工作空间' } },
     { path: '/workspace', component: () => import('../../features/studio/WorkspaceHome.vue'), meta: { title: '创作工作空间' } },
     { path: '/login', component: () => import('../../features/auth/AuthPage.vue'), meta: { public: true, authMode: 'login' } },
@@ -63,17 +67,28 @@ const router = createRouter({
       path: '/reviews',
       name: 'reviews',
       component: () => import('../../features/reviews/ReviewManagement.vue'),
-      meta: { title: '审核管理', section: '内容管理' },
+      meta: { title: '审核与发布', section: '内容管理' },
     },
     { path: '/knowledge', name: 'knowledge', component: () => import('../../features/knowledge/KnowledgeManagement.vue'), meta: { title: '类别知识库', section: '内容管理' } },
     { path: '/materials', name: 'materials', component: () => import('../../features/materials/MaterialManagement.vue'), meta: { title: '素材管理', section: '内容管理' } },
   ],
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   if (to.meta.public) return true
-  try { await http.get('/v1/auth/me'); return true }
-  catch { return { path: '/login', query: { redirect: to.fullPath } } }
+  try {
+    if (!await loadWorkspace()) return false
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 401) clearWorkspace()
+    else {
+      ElMessage.error('无法读取工作空间，请检查服务后重试')
+      if (from.matched.length) return false
+    }
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.matched.length && mayVisit(to.path)) return true
+  if (to.path !== '/workspace') ElMessage.warning('当前空间没有这个页面的访问权限')
+  return { path: landingPage(), replace: true }
 })
 
 export default router

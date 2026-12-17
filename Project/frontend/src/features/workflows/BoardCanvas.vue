@@ -3,7 +3,7 @@ import { pref } from '../settings/preferences'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { Type, Image as Picture, Tags, Scissors, Wallpaper, Images, PenLine, WandSparkles, Eraser, Copy, Trash2 } from 'lucide-vue-next'
 import { addStep, dependencies, labels, output, type Board,type Kind,type Step,type Result } from './model'
-const props=defineProps<{board:Board;selected?:string;locked:boolean;movable:boolean;activeIds:ReadonlyMap<string, Promise<void>>}>()
+const props=defineProps<{board:Board;selected?:string;readonly:boolean;locked:boolean;movable:boolean;activeIds:ReadonlyMap<string, Promise<void>>}>()
 const emit=defineEmits<{beforeEdit:[];removeImage:[Step];preview:[Result[]];select:[Step];upload:[Step];actions:[Step,number,number,Step[]?]}>()
 const anchor=ref<Step>(), before=ref(false), menu=ref(false), position=ref({x:80,y:70})
 const icons={text:Type,image:Picture,category:Tags,cutout:Scissors,background:Wallpaper,details:Images,copy:PenLine,retouch:WandSparkles,watermark:Eraser,remix:Copy}
@@ -264,16 +264,17 @@ function drag(e:PointerEvent,n:Step){
 <button v-if="groupButton && !marquee" type="button" class="group-button" :style="groupButton" @click="toggleGroup">{{canUngroup ? '解组' : '打组'}}</button>
 <svg aria-hidden="true"><path v-for="(d,i) in lines" :key="i" :d="d"/><path v-if="pendingLink || preview" class="link-preview" :d="pendingLink?.path || preview"/><circle v-if="pendingLink" :cx="pendingLink.end.x" :cy="pendingLink.end.y" r="4" fill="#8acaff"/></svg>
 <div v-if="marquee" class="marquee" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
-<button v-if="!board.nodes.length" class="start" @click="open()">＋ 添加原始素材<br/><small>也可以双击画布开始</small></button>
+<small v-if="readonly && !board.nodes.length" class="start">当前画布暂无节点</small>
+<button v-else-if="!board.nodes.length" class="start" @click="open()">＋ 添加原始素材<br/><small>也可以双击画布开始</small></button>
 <article v-measure-card v-for="n in board.nodes" :id="'step-'+n.id" :key="n.id" :data-step="n.id" :class="{active:selection ? selection.has(n.id) : selected===n.id, compatible:dropTarget?.id===n.id}" :style="{left:n.x+'px',top:n.y+'px'}" tabindex="0" @contextmenu.prevent.stop="actions(n,$event.clientX,$event.clientY)" @keydown.shift.f10.prevent="keyboardMenu($event,n)" @click="selectCard(n)" @dblclick.stop="openMaterial(n)" @keydown.enter.self.prevent="openMaterial(n)">
 <header class="node-header" @pointerdown="drag($event,n)">
   <span>{{labels[n.kind]}}<small v-if="activeIds.has(n.id)"> · 执行中</small></span>
-  <button v-if="output(n)[0]?.url" class="remove-image" type="button" :disabled="locked" :aria-label="'删除'+labels[n.kind]+'中的图片'" title="移除这张图片"
+  <button v-if="!readonly && output(n)[0]?.url" class="remove-image" type="button" :disabled="locked" :aria-label="'删除'+labels[n.kind]+'中的图片'" title="移除这张图片"
     @pointerdown.stop @dblclick.stop @click.stop="emit('removeImage',n)"><Trash2 :size="15" aria-hidden="true"/></button>
 </header>
 <img v-if="output(n)[0]?.url" :src="output(n)[0].url" alt="节点结果" title="双击预览素材"/><p v-else class="node-text" tabindex="0" :aria-label="labels[n.kind]+'内容'">{{output(n)[0]?.text || (n.kind==='image'?'双击上传图片':'右键选择操作')}}</p>
-<button @dblclick.stop class="port left" :disabled="locked" @pointerdown.stop="startLink($event,n,true)" @pointermove="moveLink" @pointerup.stop="finishLink" @lostpointercapture="gesture?.id===$event.pointerId && resetGesture()" @pointercancel="resetGesture" aria-label="添加上游节点" @click.stop="$event.detail===0 && open(n,true)">＋</button>
-<button @dblclick.stop class="port right" :disabled="locked" @pointerdown.stop="startLink($event,n,false)" @pointermove="moveLink" @pointerup.stop="finishLink" @lostpointercapture="gesture?.id===$event.pointerId && resetGesture()" @pointercancel="resetGesture" aria-label="添加下游节点" @click.stop="$event.detail===0 && open(n,false)">＋</button></article>
+<button v-if="!readonly" @dblclick.stop class="port left" :disabled="locked" @pointerdown.stop="startLink($event,n,true)" @pointermove="moveLink" @pointerup.stop="finishLink" @lostpointercapture="gesture?.id===$event.pointerId && resetGesture()" @pointercancel="resetGesture" aria-label="添加上游节点" @click.stop="$event.detail===0 && open(n,true)">＋</button>
+<button v-if="!readonly" @dblclick.stop class="port right" :disabled="locked" @pointerdown.stop="startLink($event,n,false)" @pointermove="moveLink" @pointerup.stop="finishLink" @lostpointercapture="gesture?.id===$event.pointerId && resetGesture()" @pointercancel="resetGesture" aria-label="添加下游节点" @click.stop="$event.detail===0 && open(n,false)">＋</button></article>
 </div></div>
 <div v-if="menu" class="shade" :class="{placed:menuPoint}" @click.self="closeMenu" @keydown.esc="closeMenu"><section class="add" :style="menuPoint ? {left:'clamp(0px,'+menuPoint.x+'px '+(before?' - var(--w) - 8px':' + 8px')+',100% - var(--w))',top:'clamp(0px,'+menuPoint.y+'px + 8px,100% - min(440px,100%))'} : undefined"><header>添加节点 <button aria-label="关闭" @click="closeMenu">×</button></header><div class="menu"><button v-for="k in kinds" :key="k" @click="add(k)"><component :is="icons[k]" :size="16"/>{{k==='text'?'文本（提示词）':k==='image'?'图片（原始图片）':labels[k]}}</button></div></section></div></div></template>
 <style scoped>

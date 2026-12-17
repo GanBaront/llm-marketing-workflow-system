@@ -4,6 +4,8 @@
  */
 package com.marketing.businessapi.generation.repository;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marketing.businessapi.generation.GenerationModels.Candidate;
@@ -24,6 +26,7 @@ import com.marketing.businessapi.generation.GenerationModels.WorkflowSnapshot;
 import com.marketing.businessapi.generation.GenerationModels.WorkflowTrace;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.marketing.businessapi.workspace.Resources;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -50,10 +53,10 @@ public class GenerationTaskRepository {
             String imageRatio, String requirements) {
         jdbc.update("""
                 INSERT INTO generation_tasks
-                    (task_id, product_id, campaign_id, mode, copy_tone, image_ratio, requirements,
+                    (space_id, space_department, creator_id, task_id, product_id, campaign_id, mode, copy_tone, image_ratio, requirements,
                      status, progress, stage, error_code, error_message, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, Workspace.key(), Workspace.department(), Workspace.user(),
                 task.taskId(),
                 productId,
                 campaignId,
@@ -102,6 +105,7 @@ public class GenerationTaskRepository {
     }
 
     public void cancelQueuedReplica(String id) {
+        Resources.task(jdbc,id,true);
         jdbc.update("UPDATE generation_tasks SET status='CANCELLED',progress=100,stage='已取消' WHERE task_id=? AND mode='REMIX' AND status='QUEUED'", id);
     }
 
@@ -188,9 +192,10 @@ public class GenerationTaskRepository {
     @Transactional(readOnly = true)
     public TaskResponse findById(String taskId) {
         List<TaskHeader> headers = jdbc.query("""
-                SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at, workflow_trace, mode
-                FROM generation_tasks
-                WHERE task_id = ?
+                SELECT task_id, status, progress, stage, error_code, error_message, created_at, updated_at, workflow_trace, mode, creator_id,
+                """ + Resources.TASK_LOCKED + """
+                AS content_locked FROM generation_tasks t
+                WHERE task_id = ? AND space_id=? AND (? IS NULL OR space_department=?) AND (? OR creator_id=?)
                 """,
                 (rs, rowNum) -> new TaskHeader(
                         rs.getString("task_id"),
@@ -201,15 +206,15 @@ public class GenerationTaskRepository {
                         rs.getString("error_message"),
                         fromDatabaseTime(rs.getObject("created_at", LocalDateTime.class)),
                         fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class)), rs.getString("workflow_trace"),
-                        GenerationMode.valueOf(rs.getString("mode"))),
-                taskId);
+                        GenerationMode.valueOf(rs.getString("mode")),rs.getString("creator_id"),rs.getBoolean("content_locked")),
+                taskId, Workspace.key(), Workspace.limit(), Workspace.limit(), !Workspace.ownTasksOnly(), Workspace.user());
         if (headers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "生成任务不存在");
         }
         TaskHeader header = headers.get(0);
         List<Candidate> candidates = jdbc.query("""
-                SELECT candidate_id, copy_title, copy_body, hashtags, image_url
-                FROM generation_candidates
+                SELECT candidate_id, copy_title, copy_body, hashtags, image_url, r.published_at
+                FROM generation_candidates LEFT JOIN candidate_reviews r USING(candidate_id)
                 WHERE task_id = ?
                 ORDER BY sort_order, candidate_id
                 """,
@@ -218,7 +223,7 @@ public class GenerationTaskRepository {
                         rs.getString("copy_title"),
                         rs.getString("copy_body"),
                         readHashtags(rs.getString("hashtags")),
-                        rs.getString("image_url"), null),
+                        rs.getString("image_url"), null, rs.getObject("published_at")!=null),
                 taskId);
         List<QualityCheck> checks = jdbc.query("""
                 SELECT name, passed, message
@@ -239,7 +244,8 @@ public class GenerationTaskRepository {
                 : new TaskError(header.errorCode(), header.errorMessage());
         return new TaskResponse(
                 header.taskId(), header.status(), header.progress(), header.stage(),
-                result, error, header.createdAt(), header.updatedAt(), readTrace(taskId, header.snapshot()), header.mode(), null, null);
+                result, error, header.createdAt(), header.updatedAt(), readTrace(taskId, header.snapshot()), header.mode(), null, null,
+                Workspace.can("task.write") && !header.locked() && Resources.editable(header.creator()));
     }
 
     private String writeSnapshot(WorkflowSnapshot snapshot) {
@@ -268,14 +274,16 @@ public class GenerationTaskRepository {
     }
 
     public TaskPage listTasks(TaskStatus status, String productId, String keyword, int page, int pageSize) {
-        String filter = " WHERE (? IS NULL OR t.status = ?)"
+        String filter = " WHERE t.space_id=? AND (? IS NULL OR t.space_department=?) AND (? OR t.creator_id=?)"
+                + " AND (? IS NULL OR t.status = ?)"
                 + " AND (? IS NULL OR t.product_id = ?)"
                 + " AND (? IS NULL OR t.task_id LIKE CONCAT('%', ?, '%') OR p.name LIKE CONCAT('%', ?, '%'))";
         List<TaskListItem> items = jdbc.query("""
                 SELECT t.task_id, t.product_id, p.name AS product_name, p.is_demo, t.mode, t.status,
                        t.campaign_id, c.name AS campaign_name, t.progress, t.stage, t.error_code,
-                       t.created_at, t.updated_at
-                FROM generation_tasks t LEFT JOIN products p ON p.product_id = t.product_id
+                       t.created_at, t.updated_at, t.creator_id,
+                """ + Resources.TASK_LOCKED + """
+                AS content_locked FROM generation_tasks t LEFT JOIN products p ON p.product_id = t.product_id
                 LEFT JOIN marketing_campaigns c ON c.campaign_id = t.campaign_id
                 """ + filter + " ORDER BY t.created_at DESC, t.task_id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new TaskListItem(rs.getString("task_id"), rs.getString("product_id"),
@@ -284,14 +292,16 @@ public class GenerationTaskRepository {
                         GenerationMode.valueOf(rs.getString("mode")), TaskStatus.valueOf(rs.getString("status")),
                         rs.getInt("progress"), rs.getString("stage"), rs.getString("error_code"),
                         fromDatabaseTime(rs.getObject("created_at", LocalDateTime.class)),
-                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class))),
+                        fromDatabaseTime(rs.getObject("updated_at", LocalDateTime.class)),
+                        Workspace.can("task.write") && !rs.getBoolean("content_locked") && Resources.editable(rs.getString("creator_id"))),
+                Workspace.key(), Workspace.limit(), Workspace.limit(), !Workspace.ownTasksOnly(), Workspace.user(),
                 status == null ? null : status.name(), status == null ? null : status.name(),
                 productId, productId, keyword, keyword, keyword,
                 pageSize, (long) (page - 1) * pageSize);
         Long total = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM generation_tasks t LEFT JOIN products p ON p.product_id = t.product_id
                 LEFT JOIN marketing_campaigns c ON c.campaign_id = t.campaign_id
-                """ + filter, Long.class, status == null ? null : status.name(),
+                """ + filter, Long.class, Workspace.key(), Workspace.limit(), Workspace.limit(), !Workspace.ownTasksOnly(), Workspace.user(), status == null ? null : status.name(),
                 status == null ? null : status.name(), productId, productId, keyword, keyword, keyword);
         return new TaskPage(items, page, pageSize, total == null ? 0 : total);
     }
@@ -339,5 +349,5 @@ public class GenerationTaskRepository {
             String errorMessage,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            String snapshot, GenerationMode mode) {}
+            String snapshot, GenerationMode mode, String creator,boolean locked) {}
 }

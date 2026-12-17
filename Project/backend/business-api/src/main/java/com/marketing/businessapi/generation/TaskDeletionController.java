@@ -1,5 +1,7 @@
 package com.marketing.businessapi.generation;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import com.marketing.businessapi.materials.MaterialFiles;
 import java.nio.file.Path;
 import java.util.List;
@@ -45,8 +47,12 @@ public class TaskDeletionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
         // Completion and image writes lock the same task before publishing outputs.
-        if (jdbc.queryForList("SELECT task_id FROM generation_tasks WHERE task_id=? FOR UPDATE", String.class, id).isEmpty())
+        if (jdbc.queryForList("SELECT task_id FROM generation_tasks WHERE task_id=? AND space_id=? FOR UPDATE", String.class, id,Workspace.key()).isEmpty())
             return;
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM candidate_reviews r JOIN generation_candidates c USING(candidate_id)
+                    WHERE c.task_id=? AND (r.status='APPROVED' OR r.published_at IS NOT NULL))
+                """,Boolean.class,id))) throw new ResponseStatusException(HttpStatus.CONFLICT,"任务包含已通过审核或已发布的内容");
         for (String asset : outputs(id)) MaterialFiles.delete(jdbc, materials, asset);
         jdbc.update("DELETE r FROM candidate_reviews r JOIN generation_candidates c ON c.candidate_id=r.candidate_id WHERE c.task_id=?", id);
         jdbc.update("DELETE FROM generation_candidates WHERE task_id=?", id);

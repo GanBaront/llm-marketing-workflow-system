@@ -98,7 +98,7 @@ public class ImageTaskService {
                 true, image.width() + " × " + image.height() + "，已保存到素材库。")).toList();
         var result = images.isEmpty() ? null : new GenerationResult(candidates, checks);
         return new TaskResponse(task.taskId(), task.status(), task.progress(), task.stage(), result,
-                task.error(), task.createdAt(), task.updatedAt(), null, task.mode(), input.brief(), input.retryCount());
+                task.error(), task.createdAt(), task.updatedAt(), null, task.mode(), input.brief(), input.retryCount(), task.editable());
     }
 
     public Plan analyze(Draft draft) {

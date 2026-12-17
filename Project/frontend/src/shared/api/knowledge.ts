@@ -24,7 +24,7 @@ export interface Article {
 }
 export interface Version extends Omit<Draft, 'channel'> {
   channel?: string | null
-  version: number; revision: number; status: Status; authorId: string; author: string
+  version: number; revision: number; status: Status; authorId: string; author: string; contributed: boolean
   reviewer?: string; reviewNote?: string; publisher?: string; retiredBy?: string
   submittedAt?: string; reviewedAt?: string; publishedAt?: string; retiredAt?: string; updatedAt: string
 }

@@ -1,7 +1,7 @@
 import { http } from '../../shared/api/http'
 import type { Board } from './model'
-export interface Summary { id:string; name:string; updatedAt:string }
-export interface Project { id:string; name:string; revision:number; board:Board }
+export interface Summary { editable:boolean; id:string; name:string; updatedAt:string }
+export interface Project { editable:boolean; id:string; name:string; revision:number; board:Board }
 const base='/v1/creative-projects'
 export const projects = {
   async remove(id:string) { await http.delete(base+'/'+encodeURIComponent(id)) },

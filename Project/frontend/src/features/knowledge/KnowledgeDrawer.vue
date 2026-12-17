@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { can, isPersonal } from '../../shared/workspace'
 // 组件职责：类别知识库资料详情抽屉，支持新建/编辑资料草稿（标题、适用渠道、编辑指引），并处理提交审核、审核通过/退回、发布、停用和创建修订草稿等流转操作，展示完整版本记录。
 // 主要交互：按查看者权限（可编辑/可审核/可发布）动态渲染操作按钮，操作后刷新详情并通知父组件更新列表。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { categoryLabel, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
-import type { Action, Detail, Draft, Version } from '../../shared/api/knowledge'
+import type { Action, Detail, Draft, Status, Version } from '../../shared/api/knowledge'
 
 const props = defineProps<{ articleId?: string; categories: string[] }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -19,11 +20,17 @@ const note = ref('')
 const requestId = crypto.randomUUID()
 const latest = computed(() => detail.value?.versions[0])
 const live = computed(() => detail.value?.versions.find(v => v.version === detail.value?.article.publishedVersion))
-const administrator = computed(() => !!detail.value && detail.value.viewer.userId === import.meta.env.VITE_ADMIN_USER_ID)
-const editable = computed(() => !id.value || (latest.value?.status === 'DRAFT' && (administrator.value || latest.value.authorId === detail.value?.viewer.userId)))
-const canReview = computed(() => detail.value?.viewer.canReview && latest.value?.status === 'PENDING' &&
-  (administrator.value || latest.value.authorId !== detail.value.viewer.userId))
-const canRevise = computed(() => latest.value && ['PUBLISHED', 'RETIRED', 'REJECTED'].includes(latest.value.status))
+const editable = computed(() => can('knowledge.write') && (!id.value || (latest.value?.status === 'DRAFT' &&
+  (isPersonal.value || can('manage') || latest.value.authorId === detail.value?.viewer.userId))))
+const canReview = computed(() => !isPersonal.value && can('knowledge.review') && detail.value?.viewer.canReview &&
+  latest.value?.status === 'PENDING' && !latest.value.contributed && latest.value.authorId !== detail.value.viewer.userId)
+const canPublish = computed(() => can('knowledge.publish') && detail.value?.viewer.canPublish)
+const readyToPublish = computed(() => canPublish.value && latest.value &&
+  (latest.value.status === 'APPROVED' || (isPersonal.value && ['DRAFT', 'PENDING', 'REJECTED'].includes(latest.value.status))))
+const canRevise = computed(() => can('knowledge.write') && latest.value && ['PUBLISHED', 'RETIRED', 'REJECTED'].includes(latest.value.status))
+function statusLabel(status: Status) {
+  return isPersonal.value && ['PENDING', 'APPROVED', 'REJECTED'].includes(status) ? '未发布' : statusNames[status]
+}
 const changed = computed(() => draft.title !== latest.value?.title || draft.body !== latest.value?.body ||
   draft.channel !== (latest.value?.channel ?? ''))
 const valid = computed(() => !!category.value.trim() && !!draft.title.trim() && !!draft.body.trim())
@@ -85,7 +92,7 @@ onMounted(reload)
     <p v-if="id && !detail && busy">正在读取版本…</p>
     <template v-if="!id || detail">
       <div v-if="detail && latest" class="summary">
-        <span>{{ categoryLabel(detail.article.category) }} · 当前修订 v{{ latest.version }} · {{ statusNames[latest.status] }}</span>
+        <span>{{ categoryLabel(detail.article.category) }} · 当前修订 v{{ latest.version }} · {{ statusLabel(latest.status) }}</span>
         <strong>{{ live ? '线上 v' + live.version : '未上线' }}</strong>
       </div>
       <el-form v-if="editable" label-position="top" @submit.prevent="save">
@@ -96,11 +103,11 @@ onMounted(reload)
         <el-form-item label="编辑指引" required><el-input v-model="draft.body" type="textarea" :rows="7"
           maxlength="2000" show-word-limit placeholder="按段落填写写作要求和需要核对的内容" /></el-form-item>
         <el-button type="primary" native-type="submit" :disabled="busy || !valid || (!!id && !changed)">保存草稿</el-button>
-        <el-button v-if="latest" :disabled="busy || changed" @click="act(latest, 'SUBMIT')">提交审核</el-button>
+        <el-button v-if="latest && !isPersonal" :disabled="busy || changed" @click="act(latest, 'SUBMIT')">提交审核</el-button>
       </el-form>
       <div v-else-if="latest">
         <h2>{{ latest.title }}</h2><small>{{ latest.channel || '所有渠道' }}</small><p class="body">{{ latest.body }}</p>
-        <p v-if="latest.reviewNote">审核意见 · {{ latest.reviewNote }}</p>
+        <p v-if="!isPersonal && latest.reviewNote">审核意见 · {{ latest.reviewNote }}</p>
       </div>
       <div v-if="detail && latest" class="actions">
         <template v-if="canReview">
@@ -109,20 +116,21 @@ onMounted(reload)
           <el-button type="primary" :disabled="busy" @click="act(latest, 'APPROVE')">审核通过</el-button>
           <el-button :disabled="busy || !note.trim()" @click="act(latest, 'REJECT')">退回修改</el-button>
         </template>
-        <el-button v-if="detail.viewer.canPublish && latest.status === 'APPROVED'" type="primary" :disabled="busy"
+        <el-button v-if="readyToPublish"
+          type="primary" :disabled="busy || (editable && changed)"
           @click="act(latest, 'PUBLISH')">发布 v{{ latest.version }}</el-button>
         <el-button v-if="canRevise" :disabled="busy" @click="revise">创建修订草稿</el-button>
-        <el-button v-if="detail.viewer.canPublish && live" type="danger" plain :disabled="busy"
+        <el-button v-if="canPublish && live" type="danger" plain :disabled="busy"
           @click="act(live, 'RETIRE')">停用线上 v{{ live.version }}</el-button>
       </div>
       <section v-if="detail" class="history">
         <h2>版本记录</h2>
         <details v-for="v in detail.versions" :key="v.version" :open="v.version === latest?.version">
-          <summary><b>v{{ v.version }}</b> {{ statusNames[v.status] }} · {{ v.author }}</summary>
+          <summary><b>v{{ v.version }}</b> {{ statusLabel(v.status) }} · {{ v.author }}</summary>
           <dl>
             <dt>最后更新</dt><dd>{{ displayTime(v.updatedAt) }}</dd>
-            <template v-if="v.submittedAt"><dt>提交</dt><dd>{{ v.author }} · {{ displayTime(v.submittedAt) }}</dd></template>
-            <template v-if="v.reviewedAt"><dt>审核</dt><dd>{{ v.reviewer }} · {{ displayTime(v.reviewedAt) }}<p v-if="v.reviewNote">{{ v.reviewNote }}</p></dd></template>
+            <template v-if="!isPersonal && v.submittedAt"><dt>提交</dt><dd>{{ v.author }} · {{ displayTime(v.submittedAt) }}</dd></template>
+            <template v-if="!isPersonal && v.reviewedAt"><dt>审核</dt><dd>{{ v.reviewer }} · {{ displayTime(v.reviewedAt) }}<p v-if="v.reviewNote">{{ v.reviewNote }}</p></dd></template>
             <template v-if="v.publishedAt"><dt>发布</dt><dd>{{ v.publisher }} · {{ displayTime(v.publishedAt) }}</dd></template>
             <template v-if="v.retiredAt"><dt>停用</dt><dd>{{ v.retiredBy }} · {{ displayTime(v.retiredAt) }}</dd></template>
           </dl>

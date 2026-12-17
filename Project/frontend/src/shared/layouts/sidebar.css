@@ -71,16 +71,5 @@ footer{margin:0 12px;padding:9px 0 14px;border-top:1px solid #ffffff14;flex:none
 .popup [data-current=true]{background:#595bd5}
 .fly-enter-active,.fly-leave-active{transition:opacity .16s,transform .21s var(--ease)}
 .fly-enter-from,.fly-leave-to{opacity:0;transform:translateX(-9px) scale(.97)}
-.grip{position:absolute;right:8px;opacity:0;color:#adbad4;cursor:grab;touch-action:none}
-.row:hover .grip,.row:focus-visible .grip,.lifted>.row .grip{opacity:1}
-.rail:not(.collapsed) .ai-trigger .caret{margin-right:14px}
-.collapsed nav .grip{right:-2px;width:13px}
-.sorting>.slot{transition:transform .18s var(--ease)}
-.sorting>.lifted{transition:none;z-index:2;cursor:grabbing;background:#344466;border-radius:11px;box-shadow:0 6px 20px #070d244d}
-.lifted>.row{cursor:grabbing}
-.lifted>.row[data-current=true]{background:#585ad5}
-.dragging .marker{opacity:0!important}
-.dragging nav [data-current=true]{background:#585ad5}
 .rail :is(.workspace,.row){-webkit-user-drag:none}
-@media(hover:none){.rail:not(.collapsed) .grip,.popup .grip{opacity:.75}.ai-trigger .caret{margin-right:16px}}
 @media(prefers-reduced-motion:reduce){.rail,.rail *{transition:none!important}}

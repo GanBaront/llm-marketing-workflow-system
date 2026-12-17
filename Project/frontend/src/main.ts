@@ -39,4 +39,6 @@ const elementComponents: Record<string, () => Promise<Component>> = {
 Object.entries(elementComponents).forEach(([name, loader]) => {
   app.component(name, defineAsyncComponent(loader))
 })
+// 历史页面可能缓存了上次会话的成员列表或创作内容，恢复时重新校验。
+window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload() })
 app.mount('#app')

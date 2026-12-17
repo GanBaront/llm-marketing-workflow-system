@@ -4,6 +4,8 @@
  */
 package com.marketing.businessapi.generation.image;
 
+import com.marketing.businessapi.workspace.Workspace;
+
 import com.marketing.businessapi.materials.ImageFormat;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -86,7 +88,7 @@ public class ImageTaskStore {
     }
 
     public String productName(String productId) {
-        var names = jdbc.queryForList("SELECT name FROM products WHERE product_id=? AND status='ACTIVE'", String.class, productId);
+        var names = jdbc.queryForList("SELECT name FROM products WHERE product_id=? AND space_id=? AND (? IS NULL OR space_department=?) AND status='ACTIVE'", String.class, productId, Workspace.key(),Workspace.limit(),Workspace.limit());
         if (names.isEmpty()) throw invalid("请选择启用的商品。");
         return names.get(0);
     }
@@ -149,8 +151,8 @@ public class ImageTaskStore {
     private Source source(String productId, String referenceId) {
         var files = jdbc.query("""
                 SELECT file_path, mime_type FROM marketing_assets
-                WHERE asset_id=? AND product_id=? AND status IN ('ACTIVE','WORKFLOW_INPUT') AND media_type='IMAGE'
-                """, (rs, n) -> new Source(materials.resolve(rs.getString(1)).normalize(), rs.getString(2)), referenceId, productId);
+                WHERE asset_id=? AND product_id=? AND space_id=? AND (status='ACTIVE' OR (status='WORKFLOW_INPUT' AND (creator_id=? OR (? AND (? IS NULL OR space_department=?))))) AND media_type='IMAGE'
+                """, (rs, n) -> new Source(materials.resolve(rs.getString(1)).normalize(), rs.getString(2)), referenceId, productId, Workspace.key(), Workspace.user(), Workspace.manager(),Workspace.limit(),Workspace.limit());
         if (files.isEmpty()) throw invalid("原图必须是当前商品已关联、已启用的图片素材。");
         var src = files.get(0);
         if (!src.path().startsWith(materials) || !Files.isRegularFile(src.path())) throw invalid("原图文件已不可用，请重新上传。");
@@ -230,9 +232,9 @@ public class ImageTaskStore {
         String asset = "ast_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         Path target = materials.resolve(asset + "." + format.extension());
         jdbc.update("""
-                INSERT INTO marketing_assets(asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,status)
-                VALUES(?,?,'IMAGE',?,?,?,JSON_ARRAY('AI生成'),?,?)
-                """, asset, title, format.mime(), target.getFileName().toString(), bytes.length, productId, preview ? "WORKFLOW_PREVIEW" : "ACTIVE");
+                INSERT INTO marketing_assets(space_id,space_department,creator_id,asset_id,name,media_type,mime_type,file_path,file_size,tags,product_id,status)
+                VALUES(?,?,?,?,?,'IMAGE',?,?,?,JSON_ARRAY('AI生成'),?,?)
+                """, Workspace.key(), Workspace.department(), Workspace.user(), asset, title, format.mime(), target.getFileName().toString(), bytes.length, productId, preview ? "WORKFLOW_PREVIEW" : "ACTIVE");
         try {
             Files.createDirectories(materials);
             Files.createFile(target);

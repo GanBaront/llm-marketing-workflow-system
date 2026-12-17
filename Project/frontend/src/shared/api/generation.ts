@@ -77,6 +77,7 @@ export interface TaskCreated {
 }
 
 export interface GenerationCandidate {
+  published: boolean
   id: string
   copyTitle: string
   copyBody: string
@@ -111,6 +112,7 @@ export interface ImageBrief {
 }
 
 export interface GenerationTask {
+  editable: boolean
   mode?: GenerationMode
   taskId: string
   status: TaskStatus
@@ -141,6 +143,7 @@ export interface WorkflowTrace {
 }
 
 export interface GenerationTaskSummary {
+  editable: boolean
   taskId: string
   productId: string | null
   productName: string | null

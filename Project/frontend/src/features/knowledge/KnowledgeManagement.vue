@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { can, isPersonal } from '../../shared/workspace'
 import { useRoute as useNoticeRoute } from 'vue-router'
 import { watch as watchNotice } from 'vue'
 // 组件职责：类别知识库管理页，以表格分页展示各品类文案指引资料，支持按标题关键词、类别、修订状态筛选，并显示当前账号的资料权限说明。
 // 主要交互：筛选与分页查询（带过期请求丢弃）、点击标题或新建按钮打开 KnowledgeDrawer 抽屉进行编辑与流转。
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { categoryLabel, categoryOptions, displayTime, errorMessage, knowledgeApi, statusNames } from '../../shared/api/knowledge'
 import type { Article, Status, Viewer } from '../../shared/api/knowledge'
@@ -15,6 +16,9 @@ const keyword = ref('')
 const category = ref('')
 const categories = ref(categoryOptions())
 const status = ref<Status | 'ALL'>('ALL')
+const availableStatuses = computed<Partial<Record<Status, string>>>(() => isPersonal.value
+  ? { DRAFT: statusNames.DRAFT, PUBLISHED: statusNames.PUBLISHED, RETIRED: statusNames.RETIRED }
+  : statusNames)
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
@@ -54,14 +58,14 @@ watchNotice(()=>noticeRoute.query.article,id=>{ if(typeof id==='string') drawer.
   <section class="library">
     <header>
       <div><h1>类别知识库</h1><p>维护各品类的文案指引。发布后的资料可按商品类别和活动渠道进入生成任务。</p></div>
-      <el-button type="primary" :disabled="!viewer" @click="drawer = {}">新建资料</el-button>
+      <el-button v-if="can('knowledge.write')" type="primary" :disabled="!viewer" @click="drawer = {}">新建资料</el-button>
     </header>
     <form class="filters" @submit.prevent="search">
       <el-input v-model="keyword" clearable aria-label="资料标题" placeholder="搜索资料标题" @clear="search" />
       <el-select v-model="category" aria-label="筛选类别" placeholder="全部类别" @change="search"><el-option label="全部类别" value="" />
         <el-option v-for="key in categories" :key="key" :label="categoryLabel(key)" :value="key" /></el-select>
       <el-select v-model="status" aria-label="筛选当前修订状态" placeholder="全部修订状态" @change="search"><el-option label="全部修订状态" value="ALL" />
-        <el-option v-for="(label, key) in statusNames" :key="key" :label="label" :value="key" /></el-select>
+        <el-option v-for="(label, key) in availableStatuses" :key="key" :label="label" :value="key" /></el-select>
       <el-button native-type="submit">查询</el-button>
     </form>
     <div class="catalog" :aria-busy="loading">
@@ -72,7 +76,7 @@ watchNotice(()=>noticeRoute.query.article,id=>{ if(typeof id==='string') drawer.
           <el-tag v-if="row.demo" size="small" type="info">演示</el-tag>
         </template></el-table-column>
         <el-table-column label="类别" width="82"><template #default="{ row }: { row: Article }">{{ categoryLabel(row.category) }}</template></el-table-column>
-        <el-table-column label="当前修订" min-width="125"><template #default="{ row }: { row: Article }">v{{ row.latestVersion }} · {{ statusNames[row.status] }}</template></el-table-column>
+        <el-table-column label="当前修订" min-width="125"><template #default="{ row }: { row: Article }">v{{ row.latestVersion }} · {{ availableStatuses[row.status] ?? '未发布' }}</template></el-table-column>
         <el-table-column label="线上版本" width="102"><template #default="{ row }"><span :class="{ live: row.publishedVersion }">{{ row.publishedVersion ? 'v' + row.publishedVersion : '未上线' }}</span></template></el-table-column>
         <el-table-column label="更新时间" min-width="165"><template #default="{ row }">{{ displayTime(row.updatedAt) }}</template></el-table-column>
       </el-table>
@@ -80,11 +84,11 @@ watchNotice(()=>noticeRoute.query.article,id=>{ if(typeof id==='string') drawer.
         <el-pagination v-if="total > pageSize" v-model:current-page="page" :page-size="pageSize" :total="total" layout="prev, pager, next" @current-change="load" />
       </footer>
     </div>
-    <details v-if="viewer" class="permissions"><summary>我的资料权限</summary>
-      <p>可起草资料{{ viewer.canReview ? '、审核他人稿件' : '' }}{{ viewer.canPublish ? '、发布及停用资料' : '' }}。</p>
+    <details v-if="viewer && !isPersonal" class="permissions"><summary>我的资料权限</summary>
+      <p>可查看资料{{ can('knowledge.write') ? '、起草资料' : '' }}{{ viewer.canReview && can('knowledge.review') ? '、审核他人稿件' : '' }}{{ viewer.canPublish && can('knowledge.publish') ? '、发布及停用资料' : '' }}。</p>
       <p>当前账号 ID <code>{{ viewer.userId }}</code></p>
     </details>
-    <KnowledgeDrawer v-if="drawer" :article-id="drawer.id" :categories="categories" @close="drawer = undefined" @changed="load" />
+    <KnowledgeDrawer v-if="drawer" :key="drawer.id" :article-id="drawer.id" :categories="categories" @close="drawer = undefined" @changed="load" />
   </section>
 </template>
 

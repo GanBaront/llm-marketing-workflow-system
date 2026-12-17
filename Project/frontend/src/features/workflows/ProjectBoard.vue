@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can, isPersonal } from '../../shared/workspace'
 import { computed, onMounted, onBeforeUnmount, nextTick, ref, shallowReactive, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { Undo2 } from 'lucide-vue-next'
@@ -17,6 +18,7 @@ import { generationApi, type ProductSummary } from '../../shared/api/generation'
 import { waitForTool } from '../../shared/api/toolTasks'
 
 const route=useRoute(), project=ref<Project>(), selected=ref(''), error=ref(''), saving=ref(false), exclusive=ref(true)
+const editable = computed(() => can('workflow.write') && project.value?.editable === true)
 const active = shallowReactive(new Map<string, Promise<void>>())
 const busy = computed(() => exclusive.value || active.size > 0)
 const batch = ref<Step[]>([])
@@ -108,16 +110,16 @@ function snapshot(){return JSON.stringify(project.value?.board)}
 async function flush(){
   while(pending)await pending
   const p=project.value
-  if(!p||saved===snapshot())return
+  if(!p || !editable.value || saved===snapshot())return
   const value=snapshot()
   saving.value=true
   pending=projects.save(p,JSON.parse(value)).then(()=>{saved=value;error.value=''})
   try{await pending}finally{pending=undefined;saving.value=false}
   if(saved!==snapshot())await flush()
 }
-function autoSave(){clearTimeout(timer);if(pref.autosave)timer=setTimeout(()=>flush().catch(e=>error.value=message(e)),pref.delay)}
+function autoSave(){clearTimeout(timer);if(editable.value && pref.autosave)timer=setTimeout(()=>flush().catch(e=>error.value=message(e)),pref.delay)}
 watch(()=>project.value?.board,autoSave,{deep:true})
-function unload(e:BeforeUnloadEvent){if(busy.value||saved!==snapshot()){e.preventDefault();e.returnValue=''}}
+function unload(e:BeforeUnloadEvent){if(editable.value && (busy.value||saved!==snapshot())){e.preventDefault();e.returnValue=''}}
 onBeforeRouteLeave(async()=>{if(busy.value){ElMessage.warning('正在执行节点，请等待本次运行结束');return false}
   try{await flush()}catch(e){error.value=message(e);return false}})
 onBeforeUnmount(()=>{alive=false;clearTimeout(timer);window.removeEventListener('beforeunload',unload)})
@@ -135,6 +137,7 @@ onMounted(async()=>{
     saved=JSON.stringify(p.board);project.value=p
     selected.value=String(route.query.node??p.board.nodes[0]?.id??'')
     await nextTick();document.getElementById('step-'+selected.value)?.scrollIntoView({block:'nearest',inline:'nearest'})
+    if (!editable.value) return
     products.value=(await generationApi.listProducts(1,100)).items
     for (const node of project.value.board.nodes) {
       const queued = node.runs.filter(run => ['QUEUED','PROCESSING'].includes(run.status))
@@ -160,7 +163,7 @@ function showActions(node:Step,x:number,y:number,selection:Step[]=[]){
   selected.value=node.id
   menuRun.value=latestResult.value
   point.value={x:x-box.left,y:y-box.top}
-  panel.value='menu'
+  panel.value=editable.value ? 'menu' : 'history'
 }
 function historyMenu(e:MouseEvent,run:Run){
   if(!step.value)return
@@ -234,7 +237,7 @@ function runBatch() {
 }
 async function execute(targets: Step[], includeDependencies: boolean, scope='single') {
   const p = project.value
-  if (!p || exclusive.value) return
+  if (!p || !editable.value || exclusive.value || !can('create')) return
   const result = await runSteps(p.board, targets, includeDependencies, active, async (node, ctx) => {
     const board = p.board
     await flush()
@@ -259,15 +262,16 @@ watch(()=>route.query.node,async id=>{
   document.getElementById('step-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'})
 })
 </script>
-<template><section class="project-board"><router-link to="/workflows">← 我的项目</router-link><header><h1>{{project?.name||'项目画布'}}</h1>
-<div v-if="project" class="board-tools"><el-button :disabled="busy || !history.length" :icon="Undo2" title="撤销（Ctrl+Z）" @click="undo">撤销</el-button><el-button :disabled="busy || hasRuns || !runnable.length" @click="runAll"><span class="play-icon" aria-hidden="true"></span>运行全部节点</el-button><small v-if="hasRuns">拖动框选节点，右键运行所选节点</small></div>
-<el-button v-if="!pref.autosave&&project" :disabled="busy||saving" @click="flush().then(()=>ElMessage.success('画布已保存')).catch(e=>ElMessage.error(message(e)))">保存画布</el-button>
+<template><section class="project-board"><router-link to="/workflows">← {{ isPersonal ? '我的项目' : '创作项目' }}</router-link><header><h1>{{project?.name||'项目画布'}}</h1>
+<small v-if="project && !editable">只读 · 双击预览，右键查看运行记录</small>
+<div v-if="editable" class="board-tools"><el-button :disabled="busy || !history.length" :icon="Undo2" title="撤销（Ctrl+Z）" @click="undo">撤销</el-button><el-button :disabled="busy || hasRuns || !runnable.length" @click="runAll"><span class="play-icon" aria-hidden="true"></span>运行全部节点</el-button><small v-if="hasRuns">拖动框选节点，右键运行所选节点</small></div>
+<el-button v-if="!pref.autosave && editable" :disabled="busy||saving" @click="flush().then(()=>ElMessage.success('画布已保存')).catch(e=>ElMessage.error(message(e)))">保存画布</el-button>
 <small>{{saving?'正在保存…':busy?'正在处理…':''}}</small></header>
 <el-alert v-if="error" :title="error" type="error" :closable="false"/>
-<div v-if="project" ref="workspace" class="workspace"><BoardCanvas :board="project.board" :selected="selected" :locked="busy" :movable="!exclusive" :active-ids="active" @select="selected=$event.id" @before-edit="remember" @remove-image="removeImage" @preview="previewMaterial" @upload="upload" @actions="showActions"/>
+<div v-if="project" ref="workspace" class="workspace"><BoardCanvas :board="project.board" :selected="selected" :readonly="!editable" :locked="busy || !editable" :movable="editable && !exclusive" :active-ids="active" @select="selected=$event.id" @before-edit="remember" @remove-image="removeImage" @preview="previewMaterial" @upload="upload" @actions="showActions"/>
 <div v-if="step && panel" class="node-panel" :class="{compact:panel==='menu'}" :style="panelStyle" @contextmenu.prevent>
 <header><strong>{{labels[step.kind]}}</strong><button aria-label="关闭节点菜单" @click="panel=undefined">×</button></header>
-<template v-if="panel==='menu'">
+<template v-if="editable && panel==='menu'">
 <button v-if="batch.length" :disabled="exclusive || batch.some(n=>active.has(n.id))" @click="runBatch">运行所选节点（{{batch.length}}）</button>
 <button v-if="menuRun?.status==='SUCCEEDED' && menuRun.results.length" :disabled="busy || menuRun.saved!==false" @click="saveResult(menuRun)">{{menuRun.saved===false?'保存本次结果到素材管理':'本次结果已保存'}} · 第 {{step.runs.indexOf(menuRun)+1}} 次</button>
 <button @click="panel='settings'">节点设置</button>
@@ -275,7 +279,7 @@ watch(()=>route.query.node,async id=>{
 <template v-if="!source(step.kind)"><button :disabled="exclusive || active.has(step.id)" @click="runFromMenu(false)">运行此节点</button><button :disabled="exclusive || active.has(step.id)" @click="runFromMenu(true)">运行到这里</button><button @click="panel='history'">查看运行记录</button></template>
 <button class="danger" :disabled="busy" @click="removeNode(step)">删除节点</button>
 </template>
-<template v-else-if="panel==='settings'"><label>关联商品</label><el-select :model-value="project.board.productId" @update:model-value="remember();project.board.productId=$event" filterable clearable :disabled="busy" placeholder="文案和商品图使用"><el-option v-for="p in products" :key="p.id" :value="p.id" :label="p.name"/></el-select>
+<template v-else-if="editable && panel==='settings'"><label>关联商品</label><el-select :model-value="project.board.productId" @update:model-value="remember();project.board.productId=$event" filterable clearable :disabled="busy" placeholder="文案和商品图使用"><el-option v-for="p in products" :key="p.id" :value="p.id" :label="p.name"/></el-select>
 <RemixReference v-if="step.kind==='remix'" :key="step.id" :url="step.image?.url" @preview="imagePreview={urls:[$event],index:0}" :locked="busy" @change="setReference(step,$event)"/>
 <label>{{step.kind==='remix'?'上游输入（图片用作商品图）':'上游输入'}}</label><el-select :model-value="step.parents" @update:model-value="remember();step.parents=$event" multiple :disabled="busy" placeholder="连接已有节点"><el-option v-for="n in available" :key="n.id" :value="n.id" :label="labels[n.kind]+' · '+(project.board.nodes.indexOf(n)+1)"/></el-select>
 <template v-if="step.kind==='category'"><label>选择品类</label><el-select :model-value="step.category" @update:model-value="remember();step.category=$event" :disabled="busy" @visible-change="refreshCategories" @change="step.text='';updateGuide()"><el-option v-for="key in categories" :key="key" :label="categoryLabel(key)" :value="key"/></el-select><el-button :disabled="busy" @click="remember();updateGuide()">读取已发布指引</el-button></template>
@@ -283,11 +287,11 @@ watch(()=>route.query.node,async id=>{
 <template v-if="!source(step.kind)"><details><summary>查看本次提示词</summary><pre>{{context(project.board,step).prompt||'使用默认要求'}}</pre></details>
 <small v-if="step.runs.length && step.runs.at(-1)?.signature!==context(project.board,step).signature">输入已更新</small>
 </template></template><template v-else-if="panel==='history'"><p v-if="!step.runs.length">暂无运行记录</p>
-<details v-for="(r,i) in step.runs" :key="r.id" @contextmenu.prevent.stop="historyMenu($event,r)"><summary>第 {{i+1}} 次 · {{r.status}}</summary><button v-if="r.status==='SUCCEEDED' && r.results.length" :disabled="busy || r.saved!==false" @click="saveResult(r)">{{r.saved===false?'保存本次结果':'已保存到素材管理'}}</button><p>{{r.error||r.prompt}}</p><div v-for="(item,j) in r.results" :key="j"><img v-if="item.url" :src="item.url" alt="生成素材" title="双击预览素材" @dblclick="previewMaterial(r.results,j)"/><pre v-if="item.text" @dblclick="textPreview=item.text">{{item.text}}</pre></div></details></template>
+<details v-for="(r,i) in step.runs" :key="r.id" @contextmenu.prevent.stop="historyMenu($event,r)"><summary>第 {{i+1}} 次 · {{r.status}}</summary><button v-if="editable && r.status==='SUCCEEDED' && r.results.length" :disabled="busy || r.saved!==false" @click="saveResult(r)">{{r.saved===false?'保存本次结果':'已保存到素材管理'}}</button><p>{{r.error||r.prompt}}</p><div v-for="(item,j) in r.results" :key="j"><img v-if="item.url" :src="item.url" alt="生成素材" title="双击预览素材" @dblclick="previewMaterial(r.results,j)"/><pre v-if="item.text" @dblclick="textPreview=item.text">{{item.text}}</pre></div></details></template>
 <div v-else class="gallery"><button v-for="a in assets" :key="a.assetId" @click="setImage(step,a);panel=undefined"><img :src="a.fileUrl" alt=""/>{{a.name}}</button><p v-if="!assets.length">暂无图片素材</p></div>
 </div></div>
 <ElImageViewer v-if="imagePreview" :url-list="imagePreview.urls" :initial-index="imagePreview.index" teleported hide-on-click-modal @close="imagePreview=undefined"/>
 <el-dialog :model-value="!!textPreview" title="文本预览" width="min(640px, 90vw)" append-to-body @close="textPreview=''"><pre class="preview-text">{{textPreview}}</pre></el-dialog>
-<input ref="uploadInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="fileChanged"/>
+<input v-if="editable" ref="uploadInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="fileChanged"/>
 </section></template>
 <style scoped src="./projectBoard.css"></style>

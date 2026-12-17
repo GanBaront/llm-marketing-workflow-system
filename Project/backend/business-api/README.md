@@ -15,7 +15,7 @@ The service listens on port 8080 by default; override with SERVER_PORT. Do not c
 
 For text generation, start the AI service in `../ai-orchestrator` and configure `AI_ORCHESTRATOR_URL`, `AI_INTERNAL_TOKEN`, `DEEPSEEK_API_KEY`, `OPENAI_MODEL`, and optionally `OPENAI_BASE_URL`. Configure the same internal token in both services. The model key belongs only in the AI service environment. Image and image-plus-copy modes are not available yet.
 
-The database has no product rows by default. You can create brand and product records in the management pages, or optionally run [`../../database/seeds/demo_products.sql`](../../database/seeds/demo_products.sql) once in Navicat to load clearly marked demo products. The service never inserts seed data automatically.
+The database has no product rows by default. You can create brand and product records in the management pages, or optionally run [`../../database/seeds/demo_products.sql`](../../database/seeds/demo_products.sql) once in Navicat to load clearly marked demo products. Run [the demo ownership script](../../database/seeds/assign_demo_workspace.sql) after importing demo rows. See [workspace migration and tests](../../docs/architecture/workspaces.md). The service never inserts seed data automatically.
 
 ## Current endpoints
 
