@@ -32,3 +32,6 @@ Project/backend/storage/
 
 # Browser render profile keeps login cookies; local runtime data.
 Project/backend/ai-orchestrator/.browser-profile*/
+
+# Local project notes
+项目记忆.md
